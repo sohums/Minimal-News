@@ -14,6 +14,7 @@ on:
         description: "Rebuild the current edition even if it exists"
         type: boolean
         default: false
+  # a push also builds an edition if one is due (and always redeploys the page)
   push:
     branches: [main]
     paths-ignore: ["data/**"]
@@ -29,7 +30,6 @@ concurrency:
 
 jobs:
   build:
-    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -77,7 +77,7 @@ jobs:
   deploy:
     needs: build
     # deploy on code pushes, manual runs, and scheduled runs that saved an edition
-    if: always() && (needs.build.result == 'skipped' || (needs.build.result == 'success' && (github.event_name == 'workflow_dispatch' || needs.build.outputs.saved == 'true')))
+    if: needs.build.result == 'success' && (github.event_name != 'schedule' || needs.build.outputs.saved == 'true')
     runs-on: ubuntu-latest
     environment:
       name: github-pages
