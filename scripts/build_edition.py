@@ -59,9 +59,10 @@ FEEDS = {
             "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114",
             "https://www.cnbc.com/id/100003114/device/rss/rss.html",
         ]),
-        # CNBC Make It
+        # CNBC Make It: its feed id is found from the section page at run time
+        # (see discover_make_it); Small Business is the backup.
         ("lighter", [
-            "https://www.cnbc.com/id/44877279/device/rss/rss.html",
+            "discover:make-it",
             "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=44877279",
         ]),
     ],
@@ -74,6 +75,8 @@ FEEDS = {
 }
 MAIN_WINDOW = 25
 LIGHTER_WINDOW = 12
+LIGHTER_MAX_AGE = timedelta(days=4)  # lighter-slot candidates older than this are dropped
+SOURCES_USED: dict[str, str] = {}
 
 
 def log(*a):
@@ -126,6 +129,28 @@ def fetch(url: str) -> feedparser.FeedParserDict | None:
         return None
 
 
+def discover_make_it() -> str | None:
+    """Find the CNBC Make It RSS feed from its section page."""
+    try:
+        r = requests.get("https://www.cnbc.com/make-it/", headers={"User-Agent": UA}, timeout=20)
+        r.raise_for_status()
+        page = r.text
+    except Exception as e:  # noqa: BLE001
+        log(f"  make-it page failed: {e}")
+        return None
+    m = re.search(r'<link[^>]+type="application/rss\+xml"[^>]+href="([^"]+)"', page)
+    if m and "44877279" not in m.group(1):
+        return html.unescape(m.group(1))
+    # section metadata carries the numeric node id
+    for pat in (r'"pageName":"Make It"[^{}]*?"id":"?(\d{6,})', r'"id":"?(\d{6,})"?[^{}]*?"(?:title|pageName|name)":"Make It"',
+                r'"sectionId":"?(\d{6,})', r'data-node-id="(\d{6,})"'):
+        m = re.search(pat, page)
+        if m:
+            return f"https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id={m.group(1)}"
+    log("  could not find the Make It feed id on its page")
+    return None
+
+
 def entry_time(e) -> str | None:
     for k in ("published_parsed", "updated_parsed"):
         v = e.get(k)
@@ -151,8 +176,13 @@ def gather(outlet: str) -> tuple[list[dict], list[str]]:
     for pool, urls in FEEDS[outlet]:
         feed = None
         for u in urls:
+            if u == "discover:make-it":
+                u = discover_make_it()
+                if not u:
+                    continue
             feed = fetch(u)
             if feed:
+                SOURCES_USED[f"{outlet}/{pool}"] = u
                 break
         if not feed:
             errors.append(f"{outlet}/{pool}: all sources failed")
@@ -168,6 +198,9 @@ def gather(outlet: str) -> tuple[list[dict], list[str]]:
             if not title or not link:
                 continue
             if re.search(r"\bsponsored\b", title, re.I):
+                continue
+            ts = entry_time(e)
+            if pool == "lighter" and ts and datetime.fromisoformat(ts) < datetime.now(timezone.utc) - LIGHTER_MAX_AGE:
                 continue
             if any(i["link"] == link or i["title"] == title for i in items):
                 continue  # same story in both CNBC pools
@@ -471,6 +504,7 @@ def main() -> int:
         "outlets": outlets,
         "errors": errors,
         "candidates": {k: len(v) for k, v in pools.items()},
+        "sources": SOURCES_USED,
     }
     path.write_text(json.dumps(vault.encrypt(edition)))
     entries = [e for e in index["editions"] if e["id"] != sid]
