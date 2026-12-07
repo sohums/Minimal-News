@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minimal News</title>
+<meta name="description" content="AP News, CNBC, The Verge and TechCrunch, five times a day.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700;1,900&family=Source+Serif+4:wght@400;600&family=Libre+Franklin:wght@400;600;700&family=Instrument+Serif:ital@1&display=swap">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23151412'/%3E%3Ctext x='16' y='24' font-family='Georgia' font-weight='900' font-size='22' fill='%23F4F0E6' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
+<style>
+:root{--paper:#F4F0E6;--ink:#151412;--mute:#5E5A52;--rule:#D3CBBB;--red:#C8102E}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:'Source Serif 4',Georgia,serif}
+a{color:var(--ink);text-decoration:none}a:hover{color:var(--red)}
+a:focus-visible,button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.cap{font-family:'Libre Franklin',sans-serif;text-transform:uppercase;letter-spacing:.12em}
+.wrap{max-width:1440px;margin:0 auto;padding:0 clamp(20px,5.5vw,80px)}
+.disp{font-family:'Playfair Display',serif}
+
+.top{display:flex;flex-wrap:wrap;gap:12px 32px;justify-content:space-between;align-items:center;padding:14px 0;border-bottom:1px solid var(--ink);font-size:12px;font-weight:600}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--red);display:inline-block}
+.next{display:flex;align-items:center;gap:8px;font-weight:700}
+
+.mast{text-align:center;padding:44px 0 26px}
+.mast h1{margin:0;font-weight:900;font-size:clamp(56px,9vw,132px);line-height:1;letter-spacing:-.025em}
+.mast p{margin:10px 0 0;font-family:'Instrument Serif',serif;font-style:italic;font-size:24px;color:var(--mute)}
+.double{border-top:3px solid var(--ink);border-bottom:1px solid var(--ink);height:3px}
+
+.wx{display:flex;flex-wrap:wrap;gap:20px 40px;align-items:center;padding:22px 0;border-bottom:1px solid var(--ink)}
+.wx-now{display:flex;align-items:center;gap:16px}
+.wx-now .col{display:flex;flex-direction:column;gap:2px}
+.lbl{font-size:10px;font-weight:700;color:var(--mute)}
+.temp{font-weight:900;font-size:44px;line-height:1}
+.cond{font-size:15px;font-style:italic}
+.wx-group{display:flex;gap:24px;padding-left:32px;border-left:1px solid var(--rule)}
+.wx-cell{display:flex;flex-direction:column;gap:4px}
+.wx-cell .v{font-weight:700;font-size:22px}
+.wx-cell .v.sm{font-size:20px}
+.wx-cell .d{font-size:12px;color:var(--mute)}
+.wx-days{display:flex;flex-direction:column;gap:8px;padding-left:32px;border-left:1px solid var(--rule)}
+.wx-days .lbl.red{color:var(--red)}
+.lo{font-weight:400;font-size:15px;color:var(--mute)}
+.wx-err{font-style:italic;color:var(--mute)}
+
+.ednav{display:grid;grid-template-columns:auto 1fr auto;gap:8px 16px;align-items:center;padding:6px 0;border-bottom:1px solid var(--rule)}
+.edbtn{background:none;border:0;padding:0 4px;min-height:44px;cursor:pointer;color:var(--ink);font-size:12px;font-weight:700}
+.edbtn:hover:not(:disabled){color:var(--red)}
+.edbtn:disabled{cursor:default;opacity:.35}
+.edmid{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;justify-content:center}
+.edlabel{font-weight:700;font-style:italic;font-size:20px}
+.edmeta{font-size:11px;color:var(--mute)}
+
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));row-gap:48px;padding:32px 0 72px}
+.src{padding:0 28px;display:flex;flex-direction:column}
+.src:nth-child(even){border-left:1px solid var(--rule)}
+.src h2{margin:0 0 18px;padding-bottom:10px;border-bottom:2px solid var(--ink);font-weight:900;font-style:italic;font-size:30px}
+.src a{font-size:17px;line-height:1.4;padding:14px 0;border-bottom:1px solid var(--rule)}
+.src .empty{font-style:italic;color:var(--mute);padding:14px 0}
+@media(max-width:760px){
+  .grid{grid-template-columns:minmax(0,1fr)}
+  .src{padding:0}
+  .src:nth-child(even){border-left:0}
+  .wx-group,.wx-days{padding-left:0;border-left:0}
+  .wx-group{flex-wrap:wrap}
+  .edmid{flex-direction:column;align-items:center;gap:2px}
+  .edlabel{font-size:18px}
+}
+
+footer{background:var(--ink);color:var(--paper)}
+body.locked .site{display:none}
+.gate{display:none;min-height:100vh;align-items:center;justify-content:center;padding:24px}
+body.locked .gate{display:flex}
+.gate form{width:100%;max-width:420px;text-align:center;border-top:3px solid var(--ink);border-bottom:1px solid var(--ink);padding:40px 0 36px}
+.gate h1{margin:0;font-weight:900;font-size:clamp(44px,10vw,64px);line-height:1;letter-spacing:-.02em}
+.gate p{margin:10px 0 28px;font-family:'Instrument Serif',serif;font-style:italic;font-size:20px;color:var(--mute)}
+.gate label{display:block;font-size:11px;font-weight:700;color:var(--mute);margin-bottom:8px}
+.gate input{width:100%;font:inherit;font-size:18px;padding:12px 14px;background:transparent;border:1px solid var(--ink);color:var(--ink);text-align:center}
+.gate input:focus{outline:2px solid var(--red);outline-offset:2px}
+.gate button{margin-top:16px;min-height:44px;padding:0 28px;background:var(--ink);color:var(--paper);border:0;cursor:pointer;font-size:12px;font-weight:700}
+.gate button:hover{background:var(--red)}
+.gate .err{min-height:22px;margin:12px 0 0;font-size:15px;font-style:italic;color:var(--red)}
+footer .wrap{padding-top:32px;padding-bottom:32px;display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}
+footer .disp{font-weight:900;font-size:28px}
+footer .cap{font-size:12px;color:#BDB6A8}
+</style>
+</head>
+<body class="locked">
+<main class="gate">
+  <form id="gate" autocomplete="on">
+    <h1 class="disp">Minimal News</h1>
+    <p>Enter the password to read today's editions.</p>
+    <input type="text" name="username" value="minimal-news" autocomplete="username" hidden>
+    <label class="cap" for="pw">Password</label>
+    <input id="pw" name="password" type="password" autocomplete="current-password" required autofocus>
+    <button type="submit" class="cap" id="unlock">Unlock</button>
+    <p class="err" id="gate-err" role="alert"></p>
+  </form>
+</main>
+<div class="site">
+<div class="wrap">
+  <header class="top">
+    <span class="cap" id="today">&nbsp;</span>
+    <span class="cap">Editions at 9 AM · 12 · 3 · 6 · 9 PM</span>
+    <span class="next"><span class="dot" aria-hidden="true"></span><span class="cap" id="countdown">&nbsp;</span></span>
+  </header>
+
+  <div class="mast">
+    <h1 class="disp">Minimal News</h1>
+    <p>AP News, CNBC, The Verge and TechCrunch, five times a day.</p>
+  </div>
+  <div class="double"></div>
+
+  <section class="wx" aria-label="Weather now" id="wx">
+    <div class="wx-now">
+      <span id="wx-icon"></span>
+      <div class="col">
+        <span class="cap lbl">New York City · Now</span>
+        <span class="temp disp" id="wx-temp">–°</span>
+        <span class="cond" id="wx-cond">Loading weather…</span>
+      </div>
+    </div>
+    <div class="wx-group" id="wx-stats"></div>
+    <div class="wx-group" id="wx-hours"></div>
+    <div class="wx-days">
+      <span class="cap lbl red">Next 3 days</span>
+      <div class="wx-group" style="padding-left:0;border-left:0" id="wx-days"></div>
+    </div>
+  </section>
+
+  <nav class="ednav" aria-label="Editions">
+    <button type="button" class="edbtn cap" id="prev">‹ Previous</button>
+    <span class="edmid">
+      <span class="edlabel disp" id="edlabel">&nbsp;</span>
+      <span class="cap edmeta" id="edmeta"></span>
+    </span>
+    <button type="button" class="edbtn cap" id="next">Next ›</button>
+  </nav>
+
+  <section class="grid" id="grid" aria-live="polite"></section>
+</div>
+<footer>
+  <div class="wrap">
+    <span class="disp">Minimal News</span>
+    <span class="cap">AP News · CNBC · The Verge · TechCrunch</span>
+  </div>
+</footer>
+</div>
+
+<script>
+(() => {
+  const TZ = 'America/New_York';
+  const SLOTS = [9, 12, 15, 18, 21];
+  const ORDER = [['ap', 'AP News'], ['cnbc', 'CNBC'], ['verge', 'The Verge'], ['techcrunch', 'TechCrunch']];
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  // ---------- New York time helpers
+  const fmt = (d, o) => d.toLocaleString('en-US', { timeZone: TZ, ...o });
+  function etParts(d) {
+    const p = {};
+    new Intl.DateTimeFormat('en-US', { timeZone: TZ, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      .formatToParts(d).forEach(x => p[x.type] = +x.value);
+    return p;
+  }
+  // The Date for a wall-clock time in New York.
+  function etDate(y, m, d, h) {
+    let guess = new Date(Date.UTC(y, m - 1, d, h));
+    for (let i = 0; i < 2; i++) {
+      const p = etParts(guess);
+      const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+      guess = new Date(guess.getTime() - (asUtc - Date.UTC(y, m - 1, d, h)));
+    }
+    return guess;
+  }
+  function nextSlot(now) {
+    const p = etParts(now);
+    for (let add = 0; add < 3; add++) {
+      const base = new Date(Date.UTC(p.year, p.month - 1, p.day + add));
+      for (const h of SLOTS) {
+        const s = etDate(base.getUTCFullYear(), base.getUTCMonth() + 1, base.getUTCDate(), h);
+        if (s > now) return s;
+      }
+    }
+  }
+  const hourLabel = d => fmt(d, { hour: 'numeric' });
+
+  function tick() {
+    const now = new Date();
+    $('today').textContent = fmt(now, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+    const n = nextSlot(now);
+    const left = Math.max(0, Math.ceil((n - now) / 60000));
+    const until = left >= 60 ? `${Math.floor(left / 60)} h ${left % 60} min` : `${left} min`;
+    $('countdown').textContent = `Next edition ${hourLabel(n)} · in ${until}`;
+  }
+
+  // ---------- Editions
+  let editions = [], pos = 0;
+  const cache = {};
+  const bust = () => `?t=${Math.floor(Date.now() / 60000)}`;
+
+  async function loadIndex() {
+    const r = await fetch('data/editions/index.json' + bust());
+    if (!r.ok) throw new Error('index');
+    const j = await r.json();
+    return j.editions || [];
+  }
+  async function loadEdition(id) {
+    if (!cache[id]) {
+      const r = await fetch(`data/editions/${id}.json` + bust());
+      if (!r.ok) throw new Error('edition');
+      cache[id] = await decrypt(await r.json());
+    }
+    return cache[id];
+  }
+
+  // ---------- Password gate: editions are AES-GCM encrypted with a key
+  // derived from the password (PBKDF2-SHA256). Nothing is readable without it.
+  const KEY_STORE = 'mn-key';
+  let aesKey = null;
+  const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  async function decrypt(box, key = aesKey) {
+    if (!box || !box.ct) return box;
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(box.iv) }, key, unb64(box.ct));
+    return JSON.parse(new TextDecoder().decode(pt));
+  }
+  async function getSite() {
+    const r = await fetch('data/site.json' + bust());
+    if (!r.ok) throw new Error('site');
+    return r.json();
+  }
+  async function deriveKey(pw, site) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: unb64(site.salt), iterations: site.iter },
+      base, { name: 'AES-GCM', length: 256 }, true, ['decrypt']);
+  }
+  async function tryKey(key, site) {
+    try { const c = await decrypt(site.check, key); return c && c.ok === true; } catch { return false; }
+  }
+  function start() {
+    document.body.classList.remove('locked');
+    tick(); setInterval(tick, 15000);
+    loadWeather(); setInterval(loadWeather, 10 * 60000);
+    refreshEditions(); setInterval(refreshEditions, 2 * 60000);
+  }
+  async function boot() {
+    let site;
+    try { site = await getSite(); } catch { $('gate-err').textContent = 'The first edition has not been published yet.'; return; }
+    const saved = localStorage.getItem(KEY_STORE);
+    if (saved) {
+      try {
+        const k = await crypto.subtle.importKey('raw', unb64(saved), 'AES-GCM', true, ['decrypt']);
+        if (await tryKey(k, site)) { aesKey = k; return start(); }
+      } catch {}
+      localStorage.removeItem(KEY_STORE);
+    }
+    $('gate').onsubmit = async ev => {
+      ev.preventDefault();
+      $('unlock').disabled = true; $('gate-err').textContent = '';
+      const k = await deriveKey($('pw').value, site);
+      if (await tryKey(k, site)) {
+        aesKey = k;
+        const raw = new Uint8Array(await crypto.subtle.exportKey('raw', k));
+        localStorage.setItem(KEY_STORE, btoa(String.fromCharCode(...raw)));
+        start();
+      } else {
+        $('gate-err').textContent = 'That password is not right.';
+        $('pw').select();
+      }
+      $('unlock').disabled = false;
+    };
+  }
+
+  function renderNav() {
+    $('prev').disabled = pos >= editions.length - 1;
+    $('next').disabled = pos === 0;
+    const e = editions[pos];
+    if (!e) { $('edlabel').textContent = 'First edition coming soon'; $('edmeta').textContent = ''; return; }
+    const d = new Date(e.slot);
+    $('edlabel').textContent = `${e.label} edition`;
+    $('edmeta').textContent = `${fmt(d, { weekday: 'long', month: 'short', day: 'numeric' })} · ${pos === 0 ? 'Latest' : 'Earlier edition'}`;
+  }
+
+  async function renderEdition() {
+    renderNav();
+    const e = editions[pos];
+    if (!e) { $('grid').innerHTML = ORDER.map(([, n]) => `<article class="src"><h2 class="disp">${n}</h2><p class="empty">Headlines arrive with the next edition.</p></article>`).join(''); return; }
+    let ed;
+    try { ed = await loadEdition(e.id); } catch { $('grid').innerHTML = '<p class="empty">This edition could not be loaded.</p>'; return; }
+    if (editions[pos] !== e) return; // user moved on
+    $('grid').innerHTML = ORDER.map(([k, name]) => {
+      const items = (ed.outlets?.[k]?.items) || [];
+      const body = items.length
+        ? items.map(h => `<a href="${esc(h.link)}" target="_blank" rel="noopener">${esc(h.title)}</a>`).join('')
+        : '<p class="empty">No headlines this edition.</p>';
+      return `<article class="src"><h2 class="disp">${esc(ed.outlets?.[k]?.name || name)}</h2>${body}</article>`;
+    }).join('');
+  }
+
+  $('prev').onclick = () => { if (pos < editions.length - 1) { pos++; renderEdition(); } };
+  $('next').onclick = () => { if (pos > 0) { pos--; renderEdition(); } };
+
+  async function refreshEditions() {
+    try {
+      const list = await loadIndex();
+      const wasLatest = pos === 0;
+      const curId = editions[pos]?.id;
+      const changed = list[0]?.id !== editions[0]?.id || list.length !== editions.length;
+      editions = list;
+      pos = wasLatest ? 0 : Math.max(0, editions.findIndex(e => e.id === curId));
+      if (changed || !$('grid').children.length) renderEdition();
+    } catch {
+      if (!editions.length) { editions = []; renderEdition(); }
+    }
+  }
+
+  // ---------- Weather (Open-Meteo, no key)
+  const WMO = c => c === 0 ? ['Clear', 'sun'] : c <= 2 ? ['Partly cloudy', 'partly'] : c === 3 ? ['Cloudy', 'cloud']
+    : c <= 48 ? ['Fog', 'fog'] : c <= 57 ? ['Drizzle', 'rain'] : c <= 67 ? ['Rain', 'rain'] : c <= 77 ? ['Snow', 'snow']
+    : c <= 82 ? ['Showers', 'rain'] : c <= 86 ? ['Snow showers', 'snow'] : ['Thunderstorms', 'storm'];
+  const P = 'fill="none" stroke="#151412" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"';
+  const CLOUD = 'M7 19h10a4.5 4.5 0 0 0 0-9 6 6 0 0 0-11.5 2A3.5 3.5 0 0 0 7 19z';
+  const ICONS = {
+    sun: `<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/>`,
+    partly: `<path d="M8 3.5v1.5M3.5 8H5M4.8 4.8l1 1M12.2 4.8l-1 1"/><path d="M5.6 10.4A3.5 3.5 0 1 1 11.6 7"/><path d="M8.5 20h9a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.4 1.8A3.2 3.2 0 0 0 8.5 20z"/>`,
+    cloud: `<path d="${CLOUD}"/>`,
+    fog: `<path d="M7 14h10a4 4 0 0 0 0-8 5.5 5.5 0 0 0-10.5 2"/><path d="M3 17h18M5 20.5h14"/>`,
+    rain: `<path d="M7 15h10a4.5 4.5 0 0 0 0-9 6 6 0 0 0-11.5 2A3.5 3.5 0 0 0 7 15z"/><path d="M8 18l-1 2.5M12 18l-1 2.5M16 18l-1 2.5"/>`,
+    snow: `<path d="M7 15h10a4.5 4.5 0 0 0 0-9 6 6 0 0 0-11.5 2A3.5 3.5 0 0 0 7 15z"/><path d="M8 19h.01M12 20h.01M16 19h.01M10 22h.01M14 22h.01" stroke-width="2.2"/>`,
+    storm: `<path d="M7 15h10a4.5 4.5 0 0 0 0-9 6 6 0 0 0-11.5 2A3.5 3.5 0 0 0 7 15z"/><path d="M12.5 15.5l-2 3.5h3l-2 3.5"/>`,
+  };
+  const icon = k => `<svg width="40" height="40" viewBox="0 0 24 24" ${P} aria-hidden="true">${ICONS[k]}</svg>`;
+  const deg = v => `${Math.round(v)}°`;
+
+  async function loadWeather() {
+    const u = 'https://api.open-meteo.com/v1/forecast?latitude=40.7128&longitude=-74.0060'
+      + '&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,is_day'
+      + '&hourly=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min'
+      + '&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=America%2FNew_York&forecast_days=5';
+    try {
+      const r = await fetch(u);
+      if (!r.ok) throw 0;
+      const w = await r.json();
+      const c = w.current, [cond, ic] = WMO(c.weather_code);
+      $('wx-icon').innerHTML = icon(c.is_day === 0 && ic === 'sun' ? 'sun' : ic);
+      $('wx-temp').textContent = deg(c.temperature_2m);
+      $('wx-cond').textContent = cond;
+      const stats = [['High', deg(w.daily.temperature_2m_max[0])], ['Low', deg(w.daily.temperature_2m_min[0])],
+        ['Humidity', `${Math.round(c.relative_humidity_2m)}%`], ['Wind', `${Math.round(c.wind_speed_10m)} mph`]];
+      $('wx-stats').innerHTML = stats.map(([k, v]) => `<div class="wx-cell"><span class="cap lbl">${k}</span><span class="v disp">${v}</span></div>`).join('');
+      // next 3 whole hours: hourly times are New York local strings ("2026-12-07T14:00")
+      const nowKey = c.time.slice(0, 13);
+      let i = w.hourly.time.findIndex(t => t.slice(0, 13) > nowKey);
+      const hrs = i < 0 ? [] : [0, 1, 2].map(n => i + n).filter(j => j < w.hourly.time.length);
+      $('wx-hours').innerHTML = hrs.map(j => {
+        const h = +w.hourly.time[j].slice(11, 13), lab = `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
+        return `<div class="wx-cell"><span class="cap lbl">${lab}</span><span class="v sm disp">${deg(w.hourly.temperature_2m[j])}</span><span class="d">${WMO(w.hourly.weather_code[j])[0]}</span></div>`;
+      }).join('');
+      $('wx-days').innerHTML = [1, 2, 3].map(j => {
+        const [y, m, d] = w.daily.time[j].split('-').map(Number);
+        const wd = new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+        return `<div class="wx-cell" style="gap:2px"><span class="cap lbl">${wd}</span><span class="v sm disp">${deg(w.daily.temperature_2m_max[j])} <span class="lo">${deg(w.daily.temperature_2m_min[j])}</span></span><span class="d">${WMO(w.daily.weather_code[j])[0]}</span></div>`;
+      }).join('');
+    } catch {
+      $('wx-cond').innerHTML = '<span class="wx-err">Weather is unavailable right now.</span>';
+    }
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,449 @@
+"""Build one Minimal News edition: fetch feeds, rank with Claude, save JSON.
+
+Runs from GitHub Actions a few minutes before each edition time
+(9 AM, 12 PM, 3 PM, 6 PM, 9 PM America/New_York). Writes
+data/editions/<id>.json and updates data/editions/index.json.
+
+Env:
+  ANTHROPIC_API_KEY  ranking (without it, or on any ranking error, the
+                     edition falls back to the newest 6 per outlet)
+  SITE_PASSWORD      password for the page; editions are saved encrypted
+                     with it (AES-GCM, key from PBKDF2-SHA256)
+  FORCE=1            rebuild the current slot even if it already exists
+"""
+from __future__ import annotations
+
+import html
+import json
+import os
+import re
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import base64
+
+import feedparser
+import requests
+
+ET = ZoneInfo("America/New_York")
+SLOTS = [9, 12, 15, 18, 21]
+EARLY = timedelta(minutes=15)  # a run this close before a slot builds that slot
+STALE = timedelta(hours=2, minutes=30)  # scheduled runs later than this skip
+MODEL = "claude-opus-5-5"
+ROOT = Path(__file__).resolve().parent.parent
+ED_DIR = ROOT / "data" / "editions"
+INDEX = ED_DIR / "index.json"
+MAX_INDEX = 300  # about two months of editions
+UA = "Mozilla/5.0 (compatible; MinimalNews/1.0; +https://github.com)"
+
+OUTLETS = {
+    "ap": "AP News",
+    "cnbc": "CNBC",
+    "verge": "The Verge",
+    "techcrunch": "TechCrunch",
+}
+
+# Each outlet: list of (pool, [candidate urls tried in order]).
+# pool "main" feeds hard-news slots; pool "lighter" only feeds the lighter slot.
+FEEDS = {
+    "techcrunch": [("main", ["https://techcrunch.com/feed/"])],
+    "verge": [("main", ["https://www.theverge.com/rss/index.xml"])],
+    "cnbc": [
+        ("main", [
+            "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=100003114",
+            "https://www.cnbc.com/id/100003114/device/rss/rss.html",
+        ]),
+        # CNBC Make It
+        ("lighter", [
+            "https://www.cnbc.com/id/44877279/device/rss/rss.html",
+            "https://search.cnbc.com/rs/search/combinedcms/view.xml?partnerId=wrss01&id=44877279",
+        ]),
+    ],
+    "ap": [
+        ("main", [
+            "https://news.google.com/rss/search?q=site:apnews.com+when:1d&hl=en-US&gl=US&ceid=US:en",
+            "https://rsshub.app/apnews/topics/apf-topnews",
+        ]),
+    ],
+}
+MAIN_WINDOW = 25
+LIGHTER_WINDOW = 12
+
+
+def log(*a):
+    print(*a, file=sys.stderr, flush=True)
+
+
+# ---------------------------------------------------------------- slots
+
+def slot_for(now_et: datetime) -> datetime:
+    """Latest slot whose time minus EARLY has passed."""
+    t = now_et + EARLY
+    for day in (0, 1):
+        d = (t - timedelta(days=day)).date()
+        for h in reversed(SLOTS):
+            s = datetime(d.year, d.month, d.day, h, tzinfo=ET)
+            if s <= t:
+                return s
+    raise RuntimeError("no slot")
+
+
+def slot_id(s: datetime) -> str:
+    return s.strftime("%Y-%m-%d-%H00")
+
+
+def slot_label(s: datetime) -> str:
+    h = s.hour % 12 or 12
+    return f"{h} {'AM' if s.hour < 12 else 'PM'}"
+
+
+# ---------------------------------------------------------------- feeds
+
+def clean(text: str, n: int = 220) -> str:
+    text = html.unescape(re.sub(r"<[^>]+>", " ", text or ""))
+    text = re.sub(r"\s+", " ", text).strip()
+    return text[:n]
+
+
+def fetch(url: str) -> feedparser.FeedParserDict | None:
+    try:
+        r = requests.get(url, headers={"User-Agent": UA}, timeout=20)
+        r.raise_for_status()
+        f = feedparser.parse(r.content)
+        if not f.entries:
+            log(f"  empty feed: {url}")
+            return None
+        log(f"  ok {len(f.entries)} items, title={f.feed.get('title')!r}: {url}")
+        return f
+    except Exception as e:  # noqa: BLE001
+        log(f"  failed {url}: {e}")
+        return None
+
+
+def entry_time(e) -> str | None:
+    for k in ("published_parsed", "updated_parsed"):
+        v = e.get(k)
+        if v:
+            return datetime(*v[:6], tzinfo=timezone.utc).isoformat()
+    return None
+
+
+def ap_title(e) -> str | None:
+    """Google News items: keep only AP, strip the ' - AP News' source suffix."""
+    src = e.get("source") or {}
+    href = (src.get("href") or "") if isinstance(src, dict) else ""
+    title = e.get("title", "")
+    if "news.google.com" in e.get("link", ""):
+        if href and "apnews.com" not in href:
+            return None
+        title = re.sub(r"\s+-\s+(AP News|The Associated Press|AP)$", "", title)
+    return title
+
+
+def gather(outlet: str) -> tuple[list[dict], list[str]]:
+    items, errors = [], []
+    for pool, urls in FEEDS[outlet]:
+        feed = None
+        for u in urls:
+            feed = fetch(u)
+            if feed:
+                break
+        if not feed:
+            errors.append(f"{outlet}/{pool}: all sources failed")
+            continue
+        window = MAIN_WINDOW if pool == "main" else LIGHTER_WINDOW
+        entries = sorted(feed.entries, key=lambda e: entry_time(e) or "", reverse=True)
+        for e in entries:
+            if len([i for i in items if i["pool"] == pool]) >= window:
+                break
+            title = ap_title(e) if outlet == "ap" else e.get("title", "")
+            title = html.unescape((title or "").strip())
+            link = e.get("link", "").strip()
+            if not title or not link:
+                continue
+            if re.search(r"\bsponsored\b", title, re.I):
+                continue
+            if any(i["link"] == link or i["title"] == title for i in items):
+                continue  # same story in both CNBC pools
+            items.append({
+                "id": f"{outlet}-{len(items)}",
+                "pool": pool,
+                "title": title,
+                "link": link,
+                "published": entry_time(e),
+                "summary": clean(e.get("summary", "")),
+            })
+    return items, errors
+
+
+def resolve_google_links(items: list[dict]) -> None:
+    gn = [i for i in items if "news.google.com" in i["link"]]
+    if not gn:
+        return
+    try:
+        from googlenewsdecoder import gnewsdecoder
+        res = gnewsdecoder([i["link"] for i in gn], interval=1)
+        for i, r in zip(gn, res):
+            if r.get("success") and r.get("decoded_url"):
+                i["link"] = r["decoded_url"]
+            else:
+                log(f"  could not resolve {i['link']}: {r.get('message')}")
+    except Exception as e:  # noqa: BLE001
+        log(f"  google link resolve failed: {e}  (links still redirect)")
+
+
+# ---------------------------------------------------------------- ranking
+
+RUBRIC = """You pick headlines for Minimal News, a calm news page that shows 6 headlines from each of four outlets: AP News, CNBC, The Verge, TechCrunch. Rank using rubric v2.1.
+
+Score each candidate 1-5 on:
+- Significance (x3): how much the story matters to a general reader: consequences, scale, how many people it touches.
+- Recency (x2): Newness and Timeliness folded into one: the average of the two, rounded up. Newness: 5 = since the previous edition, 4 = earlier today, 3 = yesterday, 2 = two days ago, 1 = older or already shown in the previous edition. Timeliness: 5 for a story still developing, down to 1 for evergreen.
+- Substance (x2): reported news high, analysis = 4. Opinion, listicles, deals, gift guides, product roundups and live blogs score low. Sponsored posts are excluded outright.
+- Fit with publication (x2): how much the story reflects what the outlet is known for (startups and VC for TechCrunch, markets and business for CNBC, consumer tech and culture for The Verge, hard national and world news for AP).
+Total = 3*S + 2*R + 2*Sub + 2*F (max 45).
+
+After scoring:
+- Same-event rule: if two stories in one outlet cover the same event, keep only the higher-scoring one.
+- Diversity: at most 2 stories on one topic per outlet, and the same event should not lead every column.
+- Each outlet gets 5 hard-news picks plus 1 lighter pick. The lighter pick is the best-scoring clearly upbeat or quirky story: no accidents, crime, deaths or bad news, and no deals or gift guides. For CNBC, the lighter pick must come from candidates marked pool=lighter (CNBC Make It); hard picks for CNBC must come from pool=main. If an outlet has no qualifying lighter story, set lighter=false and use the next hard story instead.
+- Pick only from the candidate ids given. Never invent or edit headlines.
+- Give each pick a one-line reason (under 20 words) explaining why it made the cut.
+Return exactly 6 picks per outlet (fewer only if an outlet has fewer than 6 candidates), hard picks ordered by total descending, the lighter pick last."""
+
+
+def rank(pools: dict[str, list[dict]], prev_titles: dict[str, list[str]], now_et: datetime):
+    import anthropic
+    from pydantic import BaseModel
+
+    class Pick(BaseModel):
+        id: str
+        lighter: bool
+        significance: int
+        recency: int
+        substance: int
+        fit: int
+        reason: str
+
+    class OutletPicks(BaseModel):
+        outlet: str
+        picks: list[Pick]
+
+    class Ranking(BaseModel):
+        outlets: list[OutletPicks]
+
+    lines = [f"Now: {now_et.strftime('%A %B %d %Y, %I:%M %p')} ET.", ""]
+    for key, items in pools.items():
+        lines.append(f"## outlet={key} ({OUTLETS[key]})")
+        if prev_titles.get(key):
+            lines.append("Shown in the previous edition: " + " | ".join(prev_titles[key]))
+        for i in items:
+            lines.append(json.dumps({k: i[k] for k in ("id", "pool", "title", "published", "summary")}, ensure_ascii=False))
+        lines.append("")
+
+    client = anthropic.Anthropic()
+    resp = client.messages.parse(
+        model=MODEL,
+        max_tokens=16000,
+        output_config={"effort": "medium"},
+        system=RUBRIC,
+        messages=[{"role": "user", "content": "\n".join(lines)}],
+        output_format=Ranking,
+    )
+    if resp.stop_reason == "refusal":
+        raise RuntimeError("ranking refused")
+    log(f"  usage: in={resp.usage.input_tokens} out={resp.usage.output_tokens}")
+    return resp.parsed_output
+
+
+def total(p) -> int:
+    return 3 * p["significance"] + 2 * p["recency"] + 2 * p["substance"] + 2 * p["fit"]
+
+
+def finalize(key: str, items: list[dict], picks: list[dict] | None) -> list[dict]:
+    """Validate the model's picks; fill gaps with the newest unused main items."""
+    by_id = {i["id"]: i for i in items}
+    out, used = [], set()
+    if picks:
+        hard = [p for p in picks if not p["lighter"]]
+        light = [p for p in picks if p["lighter"]][:1]
+        for p in hard + light:
+            it = by_id.get(p["id"])
+            if not it or it["id"] in used:
+                continue
+            if key == "cnbc" and not p["lighter"] and it["pool"] != "main":
+                continue
+            used.add(it["id"])
+            scores = {k: max(1, min(5, int(p[k]))) for k in ("significance", "recency", "substance", "fit")}
+            out.append({**it, "lighter": bool(p["lighter"]), "scores": scores,
+                        "total": total(scores), "reason": p["reason"].strip()})
+    hard_out = [o for o in out if not o["lighter"]][:5]
+    light_out = [o for o in out if o["lighter"]][:1]
+    out = hard_out + light_out
+    newest = sorted((i for i in items if i["pool"] == "main" and i["id"] not in used),
+                    key=lambda i: i["published"] or "", reverse=True)
+    while len(out) < 6 and newest:
+        it = newest.pop(0)
+        filler = {**it, "lighter": False, "scores": None, "total": None,
+                  "reason": "Fallback: newest story" if picks is None else "Filled: next newest story"}
+        # keep the lighter pick last
+        if out and out[-1]["lighter"]:
+            out.insert(len(out) - 1, filler)
+        else:
+            out.append(filler)
+    return out[:6]
+
+
+# ---------------------------------------------------------------- encryption
+
+SITE = ROOT / "data" / "site.json"
+KDF_ITER = 250_000
+
+
+def b64(b: bytes) -> str:
+    return base64.b64encode(b).decode()
+
+
+class Vault:
+    """Encrypts edition files so only someone with the password can read them."""
+
+    def __init__(self, password: str):
+        from cryptography.hazmat.primitives import hashes
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+
+        site = load_json(SITE, None)
+        if not site:
+            site = {"v": 1, "kdf": "PBKDF2-SHA256", "iter": KDF_ITER, "salt": b64(os.urandom(16))}
+        salt = base64.b64decode(site["salt"])
+        kdf = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=site["iter"])
+        self.aes = AESGCM(kdf.derive(password.encode()))
+        if "check" in site:
+            self.decrypt(site["check"])  # raises if the password changed
+        else:
+            site["check"] = self.encrypt({"ok": True})
+            SITE.parent.mkdir(parents=True, exist_ok=True)
+            SITE.write_text(json.dumps(site, indent=1))
+
+    def encrypt(self, obj) -> dict:
+        iv = os.urandom(12)
+        ct = self.aes.encrypt(iv, json.dumps(obj, ensure_ascii=False).encode(), None)
+        return {"v": 1, "iv": b64(iv), "ct": b64(ct)}
+
+    def decrypt(self, box: dict):
+        if "ct" not in box:
+            return box  # plaintext (older file)
+        pt = self.aes.decrypt(base64.b64decode(box["iv"]), base64.b64decode(box["ct"]), None)
+        return json.loads(pt)
+
+
+# ---------------------------------------------------------------- main
+
+def load_json(p: Path, default):
+    try:
+        return json.loads(p.read_text())
+    except Exception:  # noqa: BLE001
+        return default
+
+
+def main() -> int:
+    now_et = datetime.now(ET)
+    slot = slot_for(now_et)
+    sid = slot_id(slot)
+    path = ED_DIR / f"{sid}.json"
+    if path.exists() and os.environ.get("FORCE") != "1":
+        log(f"edition {sid} already exists, nothing to do")
+        return 0
+    if now_et - slot > STALE and os.environ.get("FORCE") != "1":
+        log(f"no edition due now (last slot {sid} is past); skipping")
+        return 0
+    log(f"building edition {sid} ({slot_label(slot)} ET)")
+
+    ED_DIR.mkdir(parents=True, exist_ok=True)
+    password = os.environ.get("SITE_PASSWORD", "")
+    if not password:
+        log("SITE_PASSWORD is not set; refusing to save headlines unencrypted")
+        return 1
+    vault = Vault(password)
+    index = load_json(INDEX, {"editions": []})
+    prev = None
+    for e in index["editions"]:
+        if e["id"] != sid:
+            box = load_json(ED_DIR / f"{e['id']}.json", None)
+            try:
+                prev = vault.decrypt(box) if box else None
+            except Exception as ex:  # noqa: BLE001
+                log(f"could not read previous edition: {ex}")
+            break
+
+    pools, errors = {}, []
+    for key in OUTLETS:
+        log(f"fetching {key}")
+        items, errs = gather(key)
+        pools[key] = items
+        errors += errs
+
+    if not any(pools.values()):
+        log("every feed failed; not saving an empty edition")
+        return 1
+
+    prev_titles = {k: [i["title"] for i in prev["outlets"][k]["items"]]
+                   for k in OUTLETS if prev and k in prev.get("outlets", {})}
+
+    ranked_by, picks_by = MODEL, {}
+    live = {k: v for k, v in pools.items() if v}
+    if live and os.environ.get("ANTHROPIC_API_KEY"):
+        try:
+            r = rank(live, prev_titles, now_et)
+            for o in r.outlets:
+                k = o.outlet.strip().lower()
+                k = next((kk for kk, nn in OUTLETS.items() if k in (kk, nn.lower())), k)
+                picks_by[k] = [p.model_dump() for p in o.picks]
+        except Exception as e:  # noqa: BLE001
+            log(f"ranking failed: {e}")
+            errors.append(f"ranking failed: {type(e).__name__}")
+            ranked_by = "fallback-newest"
+    else:
+        ranked_by = "fallback-newest"
+        if live:
+            errors.append("no ANTHROPIC_API_KEY: newest 6 shown")
+
+    outlets = {}
+    for key, name in OUTLETS.items():
+        items = pools[key]
+        if not items:
+            carried = prev["outlets"][key]["items"] if prev and key in prev.get("outlets", {}) else []
+            outlets[key] = {"name": name, "items": carried, "carried_over": bool(carried)}
+            continue
+        picks = picks_by.get(key) if ranked_by == MODEL else None
+        chosen = finalize(key, items, picks)
+        if key == "ap":
+            resolve_google_links(chosen)
+        outlets[key] = {"name": name, "items": [
+            {k: c[k] for k in ("title", "link", "published", "lighter", "scores", "total", "reason")}
+            for c in chosen]}
+
+    edition = {
+        "id": sid,
+        "slot": slot.isoformat(),
+        "label": slot_label(slot),
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "ranked_by": ranked_by,
+        "outlets": outlets,
+        "errors": errors,
+        "candidates": {k: len(v) for k, v in pools.items()},
+    }
+    path.write_text(json.dumps(vault.encrypt(edition)))
+    entries = [e for e in index["editions"] if e["id"] != sid]
+    entries.insert(0, {"id": sid, "slot": slot.isoformat(), "label": slot_label(slot)})
+    entries.sort(key=lambda e: e["slot"], reverse=True)
+    INDEX.write_text(json.dumps({"editions": entries[:MAX_INDEX]}, indent=1))
+    log(f"saved {path.name}; errors: {errors or 'none'}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
