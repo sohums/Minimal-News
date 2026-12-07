@@ -416,17 +416,33 @@ def load_json(p: Path, default):
         return default
 
 
+def due() -> tuple[bool, str]:
+    """Whether an edition should be built now, and why."""
+    now_et = datetime.now(ET)
+    slot = slot_for(now_et)
+    sid = slot_id(slot)
+    if os.environ.get("FORCE") == "1":
+        return True, f"forced rebuild of {sid}"
+    if (ED_DIR / f"{sid}.json").exists():
+        return False, f"edition {sid} already exists"
+    if now_et - slot > STALE:
+        return False, f"last slot {sid} is too far past"
+    return True, f"edition {sid} is due"
+
+
 def main() -> int:
+    ok, why = due()
+    if len(sys.argv) > 1 and sys.argv[1] == "--due":
+        print("true" if ok else "false")
+        log(why)
+        return 0
+    if not ok:
+        log(f"{why}; nothing to do")
+        return 0
     now_et = datetime.now(ET)
     slot = slot_for(now_et)
     sid = slot_id(slot)
     path = ED_DIR / f"{sid}.json"
-    if path.exists() and os.environ.get("FORCE") != "1":
-        log(f"edition {sid} already exists, nothing to do")
-        return 0
-    if now_et - slot > STALE and os.environ.get("FORCE") != "1":
-        log(f"no edition due now (last slot {sid} is past); skipping")
-        return 0
     log(f"building edition {sid} ({slot_label(slot)} ET)")
 
     ED_DIR.mkdir(parents=True, exist_ok=True)
