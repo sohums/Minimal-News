@@ -2,6 +2,8 @@
 
 AP News, CNBC, The Verge and TechCrunch, five times a day, with New York City weather.
 
+![Minimal News](docs/screenshot.png)
+
 - `index.html`: the page (Broadsheet design). Reads saved editions from `data/editions/` and live weather from Open-Meteo.
 - `scripts/build_edition.py`: fetches the feeds, ranks them with Claude (rubric v2.1), saves `data/editions/<YYYY-MM-DD-HH00>.json` and `index.json`. Each pick keeps its scores and a one-line reason for auditing.
 - `.github/workflows/edition.yml`: runs the script ~10 minutes before 8 AM, 11 AM, 2 PM, 5 PM and 8 PM ET, commits the edition and deploys the page to GitHub Pages.
