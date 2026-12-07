@@ -69,6 +69,9 @@ FEEDS = {
     "ap": [
         ("main", [
             "https://news.google.com/rss/search?q=site:apnews.com+when:1d&hl=en-US&gl=US&ceid=US:en",
+            "https://news.google.com/rss/search?q=site:apnews.com&hl=en-US&gl=US&ceid=US:en",
+            "https://www.bing.com/news/search?q=site%3aapnews.com&format=rss",
+            "scrape:ap",
             "https://rsshub.app/apnews/topics/apf-topnews",
         ]),
     ],
@@ -114,10 +117,49 @@ def clean(text: str, n: int = 220) -> str:
     return text[:n]
 
 
+BROWSER_UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+              "(KHTML, like Gecko) Chrome/131.0 Safari/537.36")
+
+
+def get(url: str) -> requests.Response:
+    """GET with one retry; some sites refuse the first request from a cloud runner."""
+    last = None
+    for attempt, ua in enumerate((UA, BROWSER_UA)):
+        try:
+            r = requests.get(url, headers={"User-Agent": ua, "Accept-Language": "en-US,en;q=0.9"}, timeout=20)
+            r.raise_for_status()
+            return r
+        except Exception as e:  # noqa: BLE001
+            last = e
+            log(f"  attempt {attempt + 1} failed for {url}: {e}")
+            time.sleep(4)
+    raise last
+
+
+def scrape_ap() -> feedparser.FeedParserDict | None:
+    """Headlines straight from AP's top-news hub page, when no feed works."""
+    try:
+        page = get("https://apnews.com/hub/ap-top-news").text
+    except Exception as e:  # noqa: BLE001
+        log(f"  AP hub page failed: {e}")
+        return None
+    entries, seen = [], set()
+    for m in re.finditer(r'<a[^>]+href="(https://apnews\.com/article/[^"#?]+)"[^>]*>(.*?)</a>', page, re.S):
+        link, title = m.group(1), clean(m.group(2), 300)
+        if link in seen or len(title) < 25:
+            continue
+        seen.add(link)
+        entries.append(feedparser.FeedParserDict(title=title, link=link, summary=""))
+    if not entries:
+        log("  AP hub page had no headlines")
+        return None
+    log(f"  ok {len(entries)} headlines scraped from the AP hub page")
+    return feedparser.FeedParserDict(entries=entries, feed={"title": "AP hub page"})
+
+
 def fetch(url: str) -> feedparser.FeedParserDict | None:
     try:
-        r = requests.get(url, headers={"User-Agent": UA}, timeout=20)
-        r.raise_for_status()
+        r = get(url)
         f = feedparser.parse(r.content)
         if not f.entries:
             log(f"  empty feed: {url}")
@@ -180,7 +222,7 @@ def gather(outlet: str) -> tuple[list[dict], list[str]]:
                 u = discover_make_it()
                 if not u:
                     continue
-            feed = fetch(u)
+            feed = scrape_ap() if u == "scrape:ap" else fetch(u)
             if feed:
                 SOURCES_USED[f"{outlet}/{pool}"] = u
                 break
@@ -195,6 +237,11 @@ def gather(outlet: str) -> tuple[list[dict], list[str]]:
             title = ap_title(e) if outlet == "ap" else e.get("title", "")
             title = html.unescape((title or "").strip())
             link = e.get("link", "").strip()
+            if "bing.com/news/apiclick" in link:  # Bing wraps the article URL
+                from urllib.parse import parse_qs, urlparse
+                link = parse_qs(urlparse(link).query).get("url", [link])[0]
+            if outlet == "ap" and "apnews.com" not in link and "news.google.com" not in link:
+                continue
             if not title or not link:
                 continue
             if re.search(r"\bsponsored\b", title, re.I):
