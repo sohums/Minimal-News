@@ -21,7 +21,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--red);outline-offset
 
 .top{display:flex;flex-wrap:wrap;gap:12px 32px;justify-content:space-between;align-items:center;padding:14px 0;border-bottom:1px solid var(--ink);font-size:12px;font-weight:600}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--red);display:inline-block}
-.next{display:flex;align-items:center;gap:8px;font-weight:700}
+.next{display:flex;align-items:center;gap:8px;font-weight:700;font-variant-numeric:tabular-nums}
 
 .mast{text-align:center;padding:44px 0 26px}
 .mast h1{margin:0;font-weight:900;font-size:clamp(56px,9vw,132px);line-height:1;letter-spacing:-.025em}
@@ -39,6 +39,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--red);outline-offset
 .wx-cell .v{font-weight:700;font-size:22px}
 .wx-cell .v.sm{font-size:20px}
 .wx-cell .d{font-size:12px;color:var(--mute)}
+.wx-ic{display:flex;height:24px}
 .wx-days{display:flex;flex-direction:column;gap:8px;padding-left:32px;border-left:1px solid var(--rule)}
 .wx-days .lbl.red{color:var(--red)}
 .lo{font-weight:400;font-size:15px;color:var(--mute)}
@@ -102,7 +103,6 @@ footer .cap{font-size:12px;color:#BDB6A8}
 <div class="wrap">
   <header class="top">
     <span class="cap" id="today">&nbsp;</span>
-    <span class="cap">Editions at 9 AM · 12 · 3 · 6 · 9 PM</span>
     <span class="next"><span class="dot" aria-hidden="true"></span><span class="cap" id="countdown">&nbsp;</span></span>
   </header>
 
@@ -143,7 +143,6 @@ footer .cap{font-size:12px;color:#BDB6A8}
 <footer>
   <div class="wrap">
     <span class="disp">Minimal News</span>
-    <span class="cap">AP News · CNBC · The Verge · TechCrunch</span>
   </div>
 </footer>
 </div>
@@ -190,8 +189,9 @@ footer .cap{font-size:12px;color:#BDB6A8}
     const now = new Date();
     $('today').textContent = fmt(now, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
     const n = nextSlot(now);
-    const left = Math.max(0, Math.ceil((n - now) / 60000));
-    const until = left >= 60 ? `${Math.floor(left / 60)} h ${left % 60} min` : `${left} min`;
+    const secs = Math.max(0, Math.floor((n - now) / 1000));
+    const h = Math.floor(secs / 3600), m = Math.floor(secs / 60) % 60, sec = String(secs % 60).padStart(2, '0');
+    const until = h ? `${h} h ${m} min ${sec} s` : `${m} min ${sec} s`;
     $('countdown').textContent = `Next edition ${hourLabel(n)} · in ${until}`;
   }
 
@@ -240,7 +240,7 @@ footer .cap{font-size:12px;color:#BDB6A8}
   }
   function start() {
     document.body.classList.remove('locked');
-    tick(); setInterval(tick, 15000);
+    tick(); setInterval(tick, 1000);
     loadWeather(); setInterval(loadWeather, 10 * 60000);
     refreshEditions(); setInterval(refreshEditions, 2 * 60000);
   }
@@ -331,6 +331,7 @@ footer .cap{font-size:12px;color:#BDB6A8}
     storm: `<path d="M7 15h10a4.5 4.5 0 0 0 0-9 6 6 0 0 0-11.5 2A3.5 3.5 0 0 0 7 15z"/><path d="M12.5 15.5l-2 3.5h3l-2 3.5"/>`,
   };
   const icon = k => `<svg width="40" height="40" viewBox="0 0 24 24" ${P} aria-hidden="true">${ICONS[k]}</svg>`;
+  const smallIcon = code => { const [label, k] = WMO(code); return `<span class="wx-ic" title="${label}"><svg width="24" height="24" viewBox="0 0 24 24" ${P} role="img" aria-label="${label}">${ICONS[k]}</svg></span>`; };
   const deg = v => `${Math.round(v)}°`;
 
   async function loadWeather() {
@@ -355,12 +356,12 @@ footer .cap{font-size:12px;color:#BDB6A8}
       const hrs = i < 0 ? [] : [0, 1, 2].map(n => i + n).filter(j => j < w.hourly.time.length);
       $('wx-hours').innerHTML = hrs.map(j => {
         const h = +w.hourly.time[j].slice(11, 13), lab = `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
-        return `<div class="wx-cell"><span class="cap lbl">${lab}</span><span class="v sm disp">${deg(w.hourly.temperature_2m[j])}</span><span class="d">${WMO(w.hourly.weather_code[j])[0]}</span></div>`;
+        return `<div class="wx-cell"><span class="cap lbl">${lab}</span><span class="v sm disp">${deg(w.hourly.temperature_2m[j])}</span>${smallIcon(w.hourly.weather_code[j])}</div>`;
       }).join('');
       $('wx-days').innerHTML = [1, 2, 3].map(j => {
         const [y, m, d] = w.daily.time[j].split('-').map(Number);
         const wd = new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
-        return `<div class="wx-cell" style="gap:2px"><span class="cap lbl">${wd}</span><span class="v sm disp">${deg(w.daily.temperature_2m_max[j])} <span class="lo">${deg(w.daily.temperature_2m_min[j])}</span></span><span class="d">${WMO(w.daily.weather_code[j])[0]}</span></div>`;
+        return `<div class="wx-cell" style="gap:2px"><span class="cap lbl">${wd}</span><span class="v sm disp">${deg(w.daily.temperature_2m_max[j])} <span class="lo">${deg(w.daily.temperature_2m_min[j])}</span></span>${smallIcon(w.daily.weather_code[j])}</div>`;
       }).join('');
     } catch {
       $('wx-cond').innerHTML = '<span class="wx-err">Weather is unavailable right now.</span>';
