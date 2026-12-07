@@ -1,6 +1,6 @@
 name: Edition
 
-# Editions are at 9 AM, 12 PM, 3 PM, 6 PM and 9 PM New York time.
+# Editions are at 8 AM, 11 AM, 2 PM, 5 PM and 8 PM New York time.
 # GitHub's scheduler is best-effort: it can start late or drop runs. So this
 # checks every 15 minutes; the script builds an edition from 15 minutes before
 # its slot until it exists (giving up 2.5 hours after the slot), and every

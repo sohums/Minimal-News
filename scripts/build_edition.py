@@ -1,7 +1,7 @@
 """Build one Minimal News edition: fetch feeds, rank with Claude, save JSON.
 
 Runs from GitHub Actions a few minutes before each edition time
-(9 AM, 12 PM, 3 PM, 6 PM, 9 PM America/New_York). Writes
+(8 AM, 11 AM, 2 PM, 5 PM, 8 PM America/New_York). Writes
 data/editions/<id>.json and updates data/editions/index.json.
 
 Env:
@@ -32,7 +32,7 @@ import feedparser
 import requests
 
 ET = ZoneInfo("America/New_York")
-SLOTS = [9, 12, 15, 18, 21]
+SLOTS = [8, 11, 14, 17, 20]
 EARLY = timedelta(minutes=15)  # a run this close before a slot builds that slot
 STALE = timedelta(hours=2, minutes=30)  # scheduled runs later than this skip
 MODEL = "claude-opus-5-5"
