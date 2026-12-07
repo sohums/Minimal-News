@@ -5,8 +5,11 @@ Runs from GitHub Actions a few minutes before each edition time
 data/editions/<id>.json and updates data/editions/index.json.
 
 Env:
-  ANTHROPIC_API_KEY  ranking (without it, or on any ranking error, the
-                     edition falls back to the newest 6 per outlet)
+  CLAUDE_CODE_OAUTH_TOKEN  ranking on a Claude Pro/Max plan, via the Claude
+                     Code CLI (`claude setup-token` makes the token)
+  ANTHROPIC_API_KEY  ranking billed to API credits, used when there is no
+                     plan token. With neither, or on any ranking error, the
+                     edition falls back to the newest 6 per outlet
   SITE_PASSWORD      password for the page; editions are saved encrypted
                      with it (AES-GCM, key from PBKDF2-SHA256)
   FORCE=1            rebuild the current slot even if it already exists
@@ -215,8 +218,7 @@ After scoring:
 Return exactly 6 picks per outlet (fewer only if an outlet has fewer than 6 candidates), hard picks ordered by total descending, the lighter pick last."""
 
 
-def rank(pools: dict[str, list[dict]], prev_titles: dict[str, list[str]], now_et: datetime):
-    import anthropic
+def ranking_model():
     from pydantic import BaseModel
 
     class Pick(BaseModel):
@@ -235,6 +237,10 @@ def rank(pools: dict[str, list[dict]], prev_titles: dict[str, list[str]], now_et
     class Ranking(BaseModel):
         outlets: list[OutletPicks]
 
+    return Ranking
+
+
+def rank_prompt(pools, prev_titles, now_et) -> str:
     lines = [f"Now: {now_et.strftime('%A %B %d %Y, %I:%M %p')} ET.", ""]
     for key, items in pools.items():
         lines.append(f"## outlet={key} ({OUTLETS[key]})")
@@ -243,14 +249,42 @@ def rank(pools: dict[str, list[dict]], prev_titles: dict[str, list[str]], now_et
         for i in items:
             lines.append(json.dumps({k: i[k] for k in ("id", "pool", "title", "published", "summary")}, ensure_ascii=False))
         lines.append("")
+    return "\n".join(lines)
 
+
+def rank_cli(prompt: str):
+    """Rank through the Claude Code CLI, which runs on a Pro/Max plan token."""
+    import subprocess
+    Ranking = ranking_model()
+    cmd = ["claude", "-p", "--model", MODEL, "--output-format", "json",
+           "--json-schema", json.dumps(Ranking.model_json_schema()),
+           "--system-prompt", RUBRIC, "--tools", ""]
+    r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=600)
+    try:
+        out = json.loads(r.stdout)
+    except json.JSONDecodeError:
+        raise RuntimeError(f"claude CLI gave no JSON (rc={r.returncode}): {r.stderr[-300:]}")
+    if out.get("is_error"):
+        raise RuntimeError(f"claude CLI error: {str(out.get('result'))[:300]}")
+    data = out.get("structured_output")
+    if data is None:
+        text = out.get("result") or ""
+        m = re.search(r"\{.*\}", text, re.S)
+        data = json.loads(m.group(0)) if m else None
+    log(f"  claude CLI cost: {out.get('total_cost_usd')}")
+    return Ranking.model_validate(data)
+
+
+def rank_api(prompt: str):
+    import anthropic
+    Ranking = ranking_model()
     client = anthropic.Anthropic()
     resp = client.messages.parse(
         model=MODEL,
         max_tokens=16000,
         output_config={"effort": "medium"},
         system=RUBRIC,
-        messages=[{"role": "user", "content": "\n".join(lines)}],
+        messages=[{"role": "user", "content": prompt}],
         output_format=Ranking,
     )
     if resp.stop_reason == "refusal":
@@ -395,9 +429,11 @@ def main() -> int:
 
     ranked_by, picks_by = MODEL, {}
     live = {k: v for k, v in pools.items() if v}
-    if live and os.environ.get("ANTHROPIC_API_KEY"):
+    use_plan = bool(os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"))
+    if live and (use_plan or os.environ.get("ANTHROPIC_API_KEY")):
         try:
-            r = rank(live, prev_titles, now_et)
+            prompt = rank_prompt(live, prev_titles, now_et)
+            r = rank_cli(prompt) if use_plan else rank_api(prompt)
             for o in r.outlets:
                 k = o.outlet.strip().lower()
                 k = next((kk for kk, nn in OUTLETS.items() if k in (kk, nn.lower())), k)
@@ -409,7 +445,7 @@ def main() -> int:
     else:
         ranked_by = "fallback-newest"
         if live:
-            errors.append("no ANTHROPIC_API_KEY: newest 6 shown")
+            errors.append("no CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY: newest 6 shown")
 
     outlets = {}
     for key, name in OUTLETS.items():

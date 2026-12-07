@@ -10,7 +10,7 @@ AP News, CNBC, The Verge and TechCrunch, five times a day, with New York City we
 Editions are saved encrypted (AES-GCM, key from PBKDF2-SHA256 of `SITE_PASSWORD`). The page asks for the password, derives the key in the browser and remembers it on that device. Changing the password means deleting `data/site.json` and the old editions.
 
 ## Setup
-1. Add repository secrets `ANTHROPIC_API_KEY` and `SITE_PASSWORD` (Settings › Secrets and variables › Actions).
+1. Add repository secrets `SITE_PASSWORD` and either `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`, runs on a Pro/Max plan) or `ANTHROPIC_API_KEY` (Settings › Secrets and variables › Actions).
 2. Settings › Pages › Source: GitHub Actions.
 3. Actions › Edition › Run workflow (tick "force") to build the first edition now.
 
