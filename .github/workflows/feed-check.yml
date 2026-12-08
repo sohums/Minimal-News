@@ -24,4 +24,8 @@ jobs:
               print(f"::notice title={k}::{len(items)} items, errors={errs}, sources={src}")
               for i in items[:6]:
                   print(f"::notice title={k} item::{i['published']} | {i['title']} | {i['link']}")
+          f = b.fetch(b.FEEDS["topgear"][0][1][0])
+          for e in f.entries:
+              src = e.get("source") or {}
+              print("RAW |", e.get("published"), "|", e.get("title"), "|", src.get("href"))
           PY
