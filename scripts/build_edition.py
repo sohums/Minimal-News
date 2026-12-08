@@ -207,7 +207,7 @@ def fetch_hn_api() -> feedparser.FeedParserDict | None:
             continue
         t = time.gmtime(it["time"]) if it.get("time") else None
         entries.append(feedparser.FeedParserDict(
-            title=it["title"], link=it.get("url") or f"https://news.ycombinator.com/item?id={i}",
+            title=it["title"], link=f"https://news.ycombinator.com/item?id={i}",
             summary="", published_parsed=t))
     if not entries:
         log("  HN API had no stories")
@@ -354,6 +354,8 @@ def gather(outlet: str) -> tuple[list[dict], list[str]]:
             title = site_title(e, outlet) if outlet in SITE_ONLY else e.get("title", "")
             title = html.unescape((title or "").strip())
             link = e.get("link", "").strip()
+            if outlet == "hn" and e.get("comments"):
+                link = e["comments"].strip()  # the HN discussion, not the article
             if "bing.com/news/apiclick" in link:  # Bing wraps the article URL
                 from urllib.parse import parse_qs, urlparse
                 link = parse_qs(urlparse(link).query).get("url", [link])[0]
