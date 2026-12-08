@@ -1,11 +1,11 @@
 # Minimal News
 
-AP News, CNBC, The Verge and TechCrunch, five times a day, with New York City weather.
+AP News, CNBC, The Verge, TechCrunch, Hacker News and Top Gear, five times a day, with New York City weather.
 
 ![Minimal News](docs/screenshot.png)
 
 - `index.html`: the page (Broadsheet design). Reads saved editions from `data/editions/` and live weather from Open-Meteo.
-- `scripts/build_edition.py`: fetches the feeds, ranks them with Claude (rubric v2.1), saves `data/editions/<YYYY-MM-DD-HH00>.json` and `index.json`. Each pick keeps its scores and a one-line reason for auditing.
+- `scripts/build_edition.py`: fetches the feeds, ranks them with Claude (rubric v2.2), saves `data/editions/<YYYY-MM-DD-HH00>.json` and `index.json`. Each pick keeps its scores and a one-line reason for auditing.
 - `.github/workflows/edition.yml`: runs the script ~10 minutes before 8 AM, 11 AM, 2 PM, 5 PM and 8 PM ET, commits the edition and deploys the page to GitHub Pages.
 
 ## Password
@@ -16,10 +16,12 @@ Editions are saved encrypted (AES-GCM, key from PBKDF2-SHA256 of `SITE_PASSWORD`
 2. Settings › Pages › Source: GitHub Actions.
 3. Actions › Edition › Run workflow (tick "force") to build the first edition now.
 
-Without the key, editions still publish with the newest 6 stories per outlet.
+Without the key, editions still publish with the newest 6 stories per outlet (the top 6 for Hacker News).
 
 ## Sources
 - TechCrunch: techcrunch.com/feed/
 - The Verge: theverge.com/rss/index.xml
 - CNBC: Top News (id 100003114) for hard slots, Make It (id 44877279) for the lighter slot
 - AP: Google News RSS for site:apnews.com (links resolved to apnews.com), RSSHub as backup
+- Hacker News: front page (top stories) from news.ycombinator.com/rss, kept in rank order; the Firebase API and hnrss.org as backups
+- Top Gear: topgear.com has no RSS feed, so the story list on topgear.com/car-news (with dates and standfirsts), then Bing News, then Google News RSS for site:topgear.com

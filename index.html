@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <base target="_blank">
 <title>Minimal News</title>
-<meta name="description" content="AP News, CNBC, The Verge and TechCrunch, five times a day.">
+<meta name="description" content="AP News, CNBC, The Verge, TechCrunch, Hacker News and Top Gear, five times a day.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700;1,900&family=Source+Serif+4:wght@400;600&family=Libre+Franklin:wght@400;600;700&family=Instrument+Serif:ital@1&display=swap">
@@ -114,7 +114,7 @@ footer .cap{font-size:12px;color:#BDB6A8}
 
   <div class="mast">
     <h1 class="disp">Minimal News</h1>
-    <p>AP News, CNBC, The Verge and TechCrunch, five times a day.</p>
+    <p>AP News, CNBC, The Verge, TechCrunch, Hacker News and Top Gear, five times a day.</p>
   </div>
   <div class="double"></div>
 
@@ -157,7 +157,7 @@ footer .cap{font-size:12px;color:#BDB6A8}
 (() => {
   const TZ = 'America/New_York';
   const SLOTS = [8, 11, 14, 17, 20];
-  const ORDER = [['ap', 'AP News'], ['cnbc', 'CNBC'], ['verge', 'The Verge'], ['techcrunch', 'TechCrunch']];
+  const ORDER = [['ap', 'AP News'], ['cnbc', 'CNBC'], ['verge', 'The Verge'], ['techcrunch', 'TechCrunch'], ['hn', 'Hacker News'], ['topgear', 'Top Gear']];
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 

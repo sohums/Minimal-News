@@ -47,6 +47,19 @@ OUTLETS = {
     "cnbc": "CNBC",
     "verge": "The Verge",
     "techcrunch": "TechCrunch",
+    "hn": "Hacker News",
+    "topgear": "Top Gear",
+}
+
+# Outlets whose feed order is their own ranking (Hacker News front page):
+# candidates keep that order instead of being sorted newest first.
+KEEP_ORDER = {"hn"}
+
+# Outlets read through news aggregators (Google News, Bing): only items from
+# the outlet's own domain are kept, and the " - Outlet" title suffix is cut.
+SITE_ONLY = {
+    "ap": (r"(^|[./])apnews\.com$", r"AP News|The Associated Press|AP"),
+    "topgear": (r"(^|[./])topgear\.com$", r"Top Gear|BBC Top Gear|TopGear"),
 }
 
 # Each outlet: list of (pool, [candidate urls tried in order]).
@@ -73,6 +86,25 @@ FEEDS = {
             "https://www.bing.com/news/search?q=site%3aapnews.com&format=rss",
             "scrape:ap",
             "https://rsshub.app/apnews/topics/apf-topnews",
+        ]),
+    ],
+    # Front page (top stories), in rank order. The official RSS first, then
+    # the Firebase API (also rank order), then hnrss.org's mirror.
+    "hn": [
+        ("main", [
+            "https://news.ycombinator.com/rss",
+            "api:hn",
+            "https://hnrss.org/frontpage?count=30",
+        ]),
+    ],
+    # Top Gear (topgear.com) has no RSS feed of its own: its car news page
+    # first (the story list the page is built from), then Bing News, then
+    # Google News, whose items for the site are often untitled.
+    "topgear": [
+        ("main", [
+            "scrape:topgear",
+            "https://www.bing.com/news/search?q=site%3atopgear.com&format=rss",
+            "https://news.google.com/rss/search?q=site:topgear.com+when:3d&hl=en-GB&gl=GB&ceid=GB:en",
         ]),
     ],
 }
@@ -157,6 +189,85 @@ def scrape_ap() -> feedparser.FeedParserDict | None:
     return feedparser.FeedParserDict(entries=entries, feed={"title": "AP hub page"})
 
 
+def fetch_hn_api() -> feedparser.FeedParserDict | None:
+    """Hacker News front page from its Firebase API, in rank order."""
+    try:
+        ids = get("https://hacker-news.firebaseio.com/v0/topstories.json").json()[:MAIN_WINDOW]
+    except Exception as e:  # noqa: BLE001
+        log(f"  HN API failed: {e}")
+        return None
+    entries = []
+    for i in ids:
+        try:
+            it = requests.get(f"https://hacker-news.firebaseio.com/v0/item/{i}.json",
+                              headers={"User-Agent": UA}, timeout=10).json() or {}
+        except Exception:  # noqa: BLE001
+            continue
+        if it.get("type") != "story" or it.get("dead") or it.get("deleted") or not it.get("title"):
+            continue
+        t = time.gmtime(it["time"]) if it.get("time") else None
+        entries.append(feedparser.FeedParserDict(
+            title=it["title"], link=it.get("url") or f"https://news.ycombinator.com/item?id={i}",
+            summary="", published_parsed=t))
+    if not entries:
+        log("  HN API had no stories")
+        return None
+    log(f"  ok {len(entries)} stories from the HN API")
+    return feedparser.FeedParserDict(entries=entries, feed={"title": "HN API"})
+
+
+def scrape_topgear() -> feedparser.FeedParserDict | None:
+    """Stories from Top Gear's car news page, which has no RSS feed.
+
+    The page carries its story list as JSON (Next.js __NEXT_DATA__), with
+    titles, dates and standfirsts; plain links on the page are the backup."""
+    try:
+        page = get("https://www.topgear.com/car-news").text
+    except Exception as e:  # noqa: BLE001
+        log(f"  Top Gear page failed: {e}")
+        return None
+    entries, seen = [], set()
+    try:
+        nd = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', page, re.S)
+        results = json.loads(nd.group(1))["props"]["pageProps"]["newsResults"]["results"]
+    except Exception as e:  # noqa: BLE001
+        results = []
+        log(f"  Top Gear story list not found ({type(e).__name__}); reading links instead")
+    for r in results:
+        try:
+            if r.get("sponsored") or not r.get("title") or not r.get("path"):
+                continue
+            ts = r.get("created") or r.get("changed")
+            entries.append(feedparser.FeedParserDict(
+                title=r["title"].strip(), link="https://www.topgear.com" + r["path"],
+                summary=r.get("description") or "",
+                published_parsed=datetime.fromisoformat(ts).astimezone(timezone.utc).timetuple() if ts else None))
+        except Exception as e:  # noqa: BLE001
+            log(f"  skipped a Top Gear story ({type(e).__name__})")
+    if entries:
+        log(f"  ok {len(entries)} stories from the Top Gear car news page")
+        return feedparser.FeedParserDict(entries=entries, feed={"title": "Top Gear car news page"})
+    for m in re.finditer(r'<a[^>]+href="((?:https://www\.topgear\.com)?/car-news/[^/"#?]+(?:/[^/"#?]+)?)"[^>]*>(.*?)</a>', page, re.S):
+        link = m.group(1)
+        if link.startswith("/"):
+            link = "https://www.topgear.com" + link
+        title = clean(m.group(2), 300)
+        if link in seen or len(title) < 25:
+            continue
+        seen.add(link)
+        entries.append(feedparser.FeedParserDict(title=title, link=link, summary=""))
+    if not entries:
+        log("  Top Gear page had no headlines")
+        return None
+    log(f"  ok {len(entries)} headlines scraped from the Top Gear car news page")
+    return feedparser.FeedParserDict(entries=entries, feed={"title": "Top Gear car news page"})
+
+
+SPEC_PAGE = re.compile(r"topgear\.com/car-reviews/(\d+/|.*/specs?/?$)")  # Top Gear spec sheets, not stories
+
+SPECIAL = {"scrape:ap": scrape_ap, "scrape:topgear": scrape_topgear, "api:hn": fetch_hn_api}
+
+
 def fetch(url: str) -> feedparser.FeedParserDict | None:
     try:
         r = get(url)
@@ -201,15 +312,20 @@ def entry_time(e) -> str | None:
     return None
 
 
-def ap_title(e) -> str | None:
-    """Google News items: keep only AP, strip the ' - AP News' source suffix."""
+def on_site(url: str, outlet: str) -> bool:
+    from urllib.parse import urlparse
+    return bool(re.search(SITE_ONLY[outlet][0], urlparse(url).hostname or ""))
+
+
+def site_title(e, outlet: str) -> str | None:
+    """Google News items: keep only the outlet's own, strip the ' - Outlet' suffix."""
     src = e.get("source") or {}
     href = (src.get("href") or "") if isinstance(src, dict) else ""
     title = e.get("title", "")
     if "news.google.com" in e.get("link", ""):
-        if href and "apnews.com" not in href:
+        if href and not on_site(href, outlet):
             return None
-        title = re.sub(r"\s+-\s+(AP News|The Associated Press|AP)$", "", title)
+        title = re.sub(rf"\s*-\s+({SITE_ONLY[outlet][1]})$", "", title)
     return title
 
 
@@ -222,7 +338,7 @@ def gather(outlet: str) -> tuple[list[dict], list[str]]:
                 u = discover_make_it()
                 if not u:
                     continue
-            feed = scrape_ap() if u == "scrape:ap" else fetch(u)
+            feed = SPECIAL[u]() if u in SPECIAL else fetch(u)
             if feed:
                 SOURCES_USED[f"{outlet}/{pool}"] = u
                 break
@@ -230,20 +346,23 @@ def gather(outlet: str) -> tuple[list[dict], list[str]]:
             errors.append(f"{outlet}/{pool}: all sources failed")
             continue
         window = MAIN_WINDOW if pool == "main" else LIGHTER_WINDOW
-        entries = sorted(feed.entries, key=lambda e: entry_time(e) or "", reverse=True)
+        entries = (list(feed.entries) if outlet in KEEP_ORDER
+                   else sorted(feed.entries, key=lambda e: entry_time(e) or "", reverse=True))
         for e in entries:
             if len([i for i in items if i["pool"] == pool]) >= window:
                 break
-            title = ap_title(e) if outlet == "ap" else e.get("title", "")
+            title = site_title(e, outlet) if outlet in SITE_ONLY else e.get("title", "")
             title = html.unescape((title or "").strip())
             link = e.get("link", "").strip()
             if "bing.com/news/apiclick" in link:  # Bing wraps the article URL
                 from urllib.parse import parse_qs, urlparse
                 link = parse_qs(urlparse(link).query).get("url", [link])[0]
-            if outlet == "ap" and "apnews.com" not in link and "news.google.com" not in link:
+            if outlet in SITE_ONLY and not on_site(link, outlet) and "news.google.com" not in link:
                 continue
             if not title or not link:
                 continue
+            if SPEC_PAGE.search(link):
+                continue  # Top Gear spec-sheet pages, not stories
             if re.search(r"\bsponsored\b", title, re.I):
                 continue
             ts = entry_time(e)
@@ -280,13 +399,14 @@ def resolve_google_links(items: list[dict]) -> None:
 
 # ---------------------------------------------------------------- ranking
 
-RUBRIC = """You pick headlines for Minimal News, a calm news page that shows 6 headlines from each of four outlets: AP News, CNBC, The Verge, TechCrunch. Rank using rubric v2.1.
+RUBRIC = """You pick headlines for Minimal News, a calm news page that shows 6 headlines from each of six outlets: AP News, CNBC, The Verge, TechCrunch, Hacker News, Top Gear. Rank using rubric v2.2.
 
 Score each candidate 1-5 on:
 - Significance (x3): how much the story matters to a general reader: consequences, scale, how many people it touches.
 - Recency (x2): Newness and Timeliness folded into one: the average of the two, rounded up. Newness: 5 = since the previous edition, 4 = earlier today, 3 = yesterday, 2 = two days ago, 1 = older or already shown in the previous edition. Timeliness: 5 for a story still developing, down to 1 for evergreen.
-- Substance (x2): reported news high, analysis = 4. Opinion, listicles, deals, gift guides, product roundups and live blogs score low. Sponsored posts are excluded outright.
-- Fit with publication (x2): how much the story reflects what the outlet is known for (startups and VC for TechCrunch, markets and business for CNBC, consumer tech and culture for The Verge, hard national and world news for AP).
+- Substance (x2): reported news high, analysis = 4. Opinion, listicles, deals, gift guides, product roundups and live blogs score low. Sponsored posts are excluded outright. For Hacker News, in-depth technical writing, research, launches and Show HN projects count as substance. For Top Gear, first drives and car reviews count as substance.
+- Fit with publication (x2): how much the story reflects what the outlet is known for (startups and VC for TechCrunch, markets and business for CNBC, consumer tech and culture for The Verge, hard national and world news for AP, what programmers and technologists upvote for Hacker News: software, science, engineering and startups, and cars, motoring news, new models and car culture for Top Gear).
+- Hacker News candidates are listed in front-page order (rank 1 first); treat a higher front-page rank as a sign of significance.
 Total = 3*S + 2*R + 2*Sub + 2*F (max 45).
 
 After scoring:
@@ -397,12 +517,14 @@ def finalize(key: str, items: list[dict], picks: list[dict] | None) -> list[dict
     hard_out = [o for o in out if not o["lighter"]][:5]
     light_out = [o for o in out if o["lighter"]][:1]
     out = hard_out + light_out
-    newest = sorted((i for i in items if i["pool"] == "main" and i["id"] not in used),
-                    key=lambda i: i["published"] or "", reverse=True)
+    newest = [i for i in items if i["pool"] == "main" and i["id"] not in used]
+    if key not in KEEP_ORDER:  # front-page order already is the ranking
+        newest.sort(key=lambda i: i["published"] or "", reverse=True)
+    kind = "top" if key in KEEP_ORDER else "newest"
     while len(out) < 6 and newest:
         it = newest.pop(0)
         filler = {**it, "lighter": False, "scores": None, "total": None,
-                  "reason": "Fallback: newest story" if picks is None else "Filled: next newest story"}
+                  "reason": (f"Fallback: {kind} story" if picks is None else f"Filled: next {kind} story")}
         # keep the lighter pick last
         if out and out[-1]["lighter"]:
             out.insert(len(out) - 1, filler)
@@ -552,8 +674,10 @@ def main() -> int:
             continue
         picks = picks_by.get(key) if ranked_by == MODEL else None
         chosen = finalize(key, items, picks)
-        if key == "ap":
+        if key in SITE_ONLY:
             resolve_google_links(chosen)
+            # Google links are only known once resolved: drop spec sheets then
+            chosen = [c for c in chosen if not SPEC_PAGE.search(c["link"])]
         outlets[key] = {"name": name, "items": [
             {k: c[k] for k in ("title", "link", "published", "lighter", "scores", "total", "reason")}
             for c in chosen]}
