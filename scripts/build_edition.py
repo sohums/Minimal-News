@@ -55,6 +55,10 @@ OUTLETS = {
 # candidates keep that order instead of being sorted newest first.
 KEEP_ORDER = {"hn"}
 
+# Outlets picked by comment count instead of by Claude: the 6 front-page
+# stories with the most comments (front-page order when counts are missing).
+BY_COMMENTS = {"hn"}
+
 # Outlets read through news aggregators (Google News, Bing): only items from
 # the outlet's own domain are kept, and the " - Outlet" title suffix is cut.
 SITE_ONLY = {
@@ -88,13 +92,14 @@ FEEDS = {
             "https://rsshub.app/apnews/topics/apf-topnews",
         ]),
     ],
-    # Front page (top stories), in rank order. The official RSS first, then
-    # the Firebase API (also rank order), then hnrss.org's mirror.
+    # Front page (the 30 stories on news.ycombinator.com/news), in rank order.
+    # The Firebase API first, since it carries comment counts; then hnrss.org's
+    # mirror (counts in its description); then the official RSS (no counts).
     "hn": [
         ("main", [
-            "https://news.ycombinator.com/rss",
             "api:hn",
             "https://hnrss.org/frontpage?count=30",
+            "https://news.ycombinator.com/rss",
         ]),
     ],
     # Top Gear (topgear.com) has no RSS feed of its own: its car news page
@@ -109,6 +114,7 @@ FEEDS = {
     ],
 }
 MAIN_WINDOW = 25
+HN_FRONT_PAGE = 30  # stories on news.ycombinator.com/news
 LIGHTER_WINDOW = 12
 LIGHTER_MAX_AGE = timedelta(days=4)  # lighter-slot candidates older than this are dropped
 SOURCES_USED: dict[str, str] = {}
@@ -190,25 +196,31 @@ def scrape_ap() -> feedparser.FeedParserDict | None:
 
 
 def fetch_hn_api() -> feedparser.FeedParserDict | None:
-    """Hacker News front page from its Firebase API, in rank order."""
+    """Hacker News front page from its Firebase API, in rank order, with comment counts."""
+    from concurrent.futures import ThreadPoolExecutor
     try:
-        ids = get("https://hacker-news.firebaseio.com/v0/topstories.json").json()[:MAIN_WINDOW]
+        ids = get("https://hacker-news.firebaseio.com/v0/topstories.json").json()[:HN_FRONT_PAGE]
     except Exception as e:  # noqa: BLE001
         log(f"  HN API failed: {e}")
         return None
-    entries = []
-    for i in ids:
+
+    def item(i):
         try:
-            it = requests.get(f"https://hacker-news.firebaseio.com/v0/item/{i}.json",
-                              headers={"User-Agent": UA}, timeout=10).json() or {}
+            return requests.get(f"https://hacker-news.firebaseio.com/v0/item/{i}.json",
+                                headers={"User-Agent": UA}, timeout=10).json() or {}
         except Exception:  # noqa: BLE001
-            continue
+            return {}
+
+    with ThreadPoolExecutor(8) as pool:
+        stories = list(pool.map(item, ids))
+    entries = []
+    for i, it in zip(ids, stories):
         if it.get("type") != "story" or it.get("dead") or it.get("deleted") or not it.get("title"):
             continue
         t = time.gmtime(it["time"]) if it.get("time") else None
         entries.append(feedparser.FeedParserDict(
             title=it["title"], link=f"https://news.ycombinator.com/item?id={i}",
-            summary="", published_parsed=t))
+            summary="", published_parsed=t, comment_count=it.get("descendants")))
     if not entries:
         log("  HN API had no stories")
         return None
@@ -345,7 +357,8 @@ def gather(outlet: str) -> tuple[list[dict], list[str]]:
         if not feed:
             errors.append(f"{outlet}/{pool}: all sources failed")
             continue
-        window = MAIN_WINDOW if pool == "main" else LIGHTER_WINDOW
+        window = (HN_FRONT_PAGE if outlet in BY_COMMENTS
+                  else MAIN_WINDOW if pool == "main" else LIGHTER_WINDOW)
         entries = (list(feed.entries) if outlet in KEEP_ORDER
                    else sorted(feed.entries, key=lambda e: entry_time(e) or "", reverse=True))
         for e in entries:
@@ -379,8 +392,20 @@ def gather(outlet: str) -> tuple[list[dict], list[str]]:
                 "link": link,
                 "published": entry_time(e),
                 "summary": clean(e.get("summary", "")),
+                "comments": comment_count(e),
             })
+    if outlet in BY_COMMENTS:  # most comments first; ties keep front-page order
+        items.sort(key=lambda i: -(i["comments"] or 0))
     return items, errors
+
+
+def comment_count(e) -> int | None:
+    """Comments on an HN story: from the API, or hnrss.org's '# Comments: N'."""
+    n = e.get("comment_count")
+    if n is None:
+        m = re.search(r"Comments:\s*(\d+)", e.get("summary", "") or "")
+        n = m.group(1) if m else None
+    return int(n) if n is not None else None
 
 
 def resolve_google_links(items: list[dict]) -> None:
@@ -401,14 +426,13 @@ def resolve_google_links(items: list[dict]) -> None:
 
 # ---------------------------------------------------------------- ranking
 
-RUBRIC = """You pick headlines for Minimal News, a calm news page that shows 6 headlines from each of six outlets: AP News, CNBC, The Verge, TechCrunch, Hacker News, Top Gear. Rank using rubric v2.2.
+RUBRIC = """You pick headlines for Minimal News, a calm news page that shows 6 headlines from each of its outlets. You rank five of them: AP News, CNBC, The Verge, TechCrunch, Top Gear (Hacker News is picked by comment count, not by you). Rank using rubric v2.3.
 
 Score each candidate 1-5 on:
 - Significance (x3): how much the story matters to a general reader: consequences, scale, how many people it touches.
 - Recency (x2): Newness and Timeliness folded into one: the average of the two, rounded up. Newness: 5 = since the previous edition, 4 = earlier today, 3 = yesterday, 2 = two days ago, 1 = older or already shown in the previous edition. Timeliness: 5 for a story still developing, down to 1 for evergreen.
-- Substance (x2): reported news high, analysis = 4. Opinion, listicles, deals, gift guides, product roundups and live blogs score low. Sponsored posts are excluded outright. For Hacker News, in-depth technical writing, research, launches and Show HN projects count as substance. For Top Gear, first drives and car reviews count as substance.
-- Fit with publication (x2): how much the story reflects what the outlet is known for (startups and VC for TechCrunch, markets and business for CNBC, consumer tech and culture for The Verge, hard national and world news for AP, what programmers and technologists upvote for Hacker News: software, science, engineering and startups, and cars, motoring news, new models and car culture for Top Gear).
-- Hacker News candidates are listed in front-page order (rank 1 first); treat a higher front-page rank as a sign of significance.
+- Substance (x2): reported news high, analysis = 4. Opinion, listicles, deals, gift guides, product roundups and live blogs score low. Sponsored posts are excluded outright. For Top Gear, first drives and car reviews count as substance.
+- Fit with publication (x2): how much the story reflects what the outlet is known for (startups and VC for TechCrunch, markets and business for CNBC, consumer tech and culture for The Verge, hard national and world news for AP, and cars, motoring news, new models and car culture for Top Gear).
 Total = 3*S + 2*R + 2*Sub + 2*F (max 45).
 
 After scoring:
@@ -648,7 +672,7 @@ def main() -> int:
                    for k in OUTLETS if prev and k in prev.get("outlets", {})}
 
     ranked_by, picks_by = MODEL, {}
-    live = {k: v for k, v in pools.items() if v}
+    live = {k: v for k, v in pools.items() if v and k not in BY_COMMENTS}
     use_plan = bool(os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"))
     if live and (use_plan or os.environ.get("ANTHROPIC_API_KEY")):
         try:
@@ -674,8 +698,13 @@ def main() -> int:
             carried = prev["outlets"][key]["items"] if prev and key in prev.get("outlets", {}) else []
             outlets[key] = {"name": name, "items": carried, "carried_over": bool(carried)}
             continue
-        picks = picks_by.get(key) if ranked_by == MODEL else None
-        chosen = finalize(key, items, picks)
+        if key in BY_COMMENTS:
+            chosen = [{**i, "lighter": False, "scores": None, "total": None,
+                       "reason": f"{i['comments']} comments" if i["comments"] is not None
+                       else "Front-page order (no comment counts)"} for i in items[:6]]
+        else:
+            picks = picks_by.get(key) if ranked_by == MODEL else None
+            chosen = finalize(key, items, picks)
         if key in SITE_ONLY:
             resolve_google_links(chosen)
             # Google links are only known once resolved: drop spec sheets then
