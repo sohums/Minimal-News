@@ -89,12 +89,12 @@ FEEDS = {
         ]),
     ],
     # Front page (top stories), in rank order. The official RSS first, then
-    # hnrss.org's mirror, then the Firebase API.
+    # the Firebase API (also rank order), then hnrss.org's mirror.
     "hn": [
         ("main", [
             "https://news.ycombinator.com/rss",
-            "https://hnrss.org/frontpage?count=30",
             "api:hn",
+            "https://hnrss.org/frontpage?count=30",
         ]),
     ],
     # Top Gear (topgear.com) has no RSS feed of its own: its car news page
@@ -263,7 +263,7 @@ def scrape_topgear() -> feedparser.FeedParserDict | None:
     return feedparser.FeedParserDict(entries=entries, feed={"title": "Top Gear car news page"})
 
 
-SPEC_PAGE = re.compile(r"topgear\.com/car-reviews/\d+/")  # Top Gear spec sheets, not stories
+SPEC_PAGE = re.compile(r"topgear\.com/car-reviews/(\d+/|.*/specs?/?$)")  # Top Gear spec sheets, not stories
 
 SPECIAL = {"scrape:ap": scrape_ap, "scrape:topgear": scrape_topgear, "api:hn": fetch_hn_api}
 

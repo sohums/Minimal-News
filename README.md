@@ -23,5 +23,5 @@ Without the key, editions still publish with the newest 6 stories per outlet (th
 - The Verge: theverge.com/rss/index.xml
 - CNBC: Top News (id 100003114) for hard slots, Make It (id 44877279) for the lighter slot
 - AP: Google News RSS for site:apnews.com (links resolved to apnews.com), RSSHub as backup
-- Hacker News: front page (top stories) from news.ycombinator.com/rss, kept in rank order; hnrss.org and the Firebase API as backups
+- Hacker News: front page (top stories) from news.ycombinator.com/rss, kept in rank order; the Firebase API and hnrss.org as backups
 - Top Gear: topgear.com has no RSS feed, so the story list on topgear.com/car-news (with dates and standfirsts), then Bing News, then Google News RSS for site:topgear.com
