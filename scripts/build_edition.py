@@ -97,14 +97,14 @@ FEEDS = {
             "api:hn",
         ]),
     ],
-    # Top Gear (topgear.com) has no RSS feed of its own: Google News for the
-    # site first, then Bing, then headlines scraped from its car news page.
+    # Top Gear (topgear.com) has no RSS feed of its own: its car news page
+    # first (the story list the page is built from), then Bing News, then
+    # Google News, whose items for the site are often untitled.
     "topgear": [
         ("main", [
-            "https://news.google.com/rss/search?q=site:topgear.com+when:3d&hl=en-GB&gl=GB&ceid=GB:en",
-            "https://news.google.com/rss/search?q=site:topgear.com&hl=en-GB&gl=GB&ceid=GB:en",
-            "https://www.bing.com/news/search?q=site%3atopgear.com&format=rss",
             "scrape:topgear",
+            "https://www.bing.com/news/search?q=site%3atopgear.com&format=rss",
+            "https://news.google.com/rss/search?q=site:topgear.com+when:3d&hl=en-GB&gl=GB&ceid=GB:en",
         ]),
     ],
 }
@@ -217,13 +217,32 @@ def fetch_hn_api() -> feedparser.FeedParserDict | None:
 
 
 def scrape_topgear() -> feedparser.FeedParserDict | None:
-    """Headlines straight from Top Gear's car news page, when no feed works."""
+    """Stories from Top Gear's car news page, which has no RSS feed.
+
+    The page carries its story list as JSON (Next.js __NEXT_DATA__), with
+    titles, dates and standfirsts; plain links on the page are the backup."""
     try:
         page = get("https://www.topgear.com/car-news").text
     except Exception as e:  # noqa: BLE001
         log(f"  Top Gear page failed: {e}")
         return None
     entries, seen = [], set()
+    try:
+        nd = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', page, re.S)
+        results = json.loads(nd.group(1))["props"]["pageProps"]["newsResults"]["results"]
+        for r in results:
+            if r.get("sponsored") or not r.get("title") or not r.get("path"):
+                continue
+            ts = r.get("created") or r.get("changed")
+            entries.append(feedparser.FeedParserDict(
+                title=r["title"].strip(), link="https://www.topgear.com" + r["path"],
+                summary=r.get("description") or "",
+                published_parsed=datetime.fromisoformat(ts).astimezone(timezone.utc).timetuple() if ts else None))
+    except Exception as e:  # noqa: BLE001
+        log(f"  Top Gear story list not found ({type(e).__name__}); reading links instead")
+    if entries:
+        log(f"  ok {len(entries)} stories from the Top Gear car news page")
+        return feedparser.FeedParserDict(entries=entries, feed={"title": "Top Gear car news page"})
     for m in re.finditer(r'<a[^>]+href="((?:https://www\.topgear\.com)?/car-news/[^/"#?]+/[^/"#?]+)"[^>]*>(.*?)</a>', page, re.S):
         link = m.group(1)
         if link.startswith("/"):
@@ -300,7 +319,7 @@ def site_title(e, outlet: str) -> str | None:
     if "news.google.com" in e.get("link", ""):
         if href and not on_site(href, outlet):
             return None
-        title = re.sub(rf"\s+-\s+({SITE_ONLY[outlet][1]})$", "", title)
+        title = re.sub(rf"\s*-\s+({SITE_ONLY[outlet][1]})$", "", title)
     return title
 
 
@@ -336,6 +355,8 @@ def gather(outlet: str) -> tuple[list[dict], list[str]]:
                 continue
             if not title or not link:
                 continue
+            if re.search(r"topgear\.com/car-reviews/\d+/", link):
+                continue  # Top Gear spec-sheet pages, not stories
             if re.search(r"\bsponsored\b", title, re.I):
                 continue
             ts = entry_time(e)
