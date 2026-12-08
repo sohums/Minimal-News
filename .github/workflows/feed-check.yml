@@ -24,8 +24,12 @@ jobs:
               print(f"::notice title={k}::{len(items)} items, errors={errs}, sources={src}")
               for i in items[:6]:
                   print(f"::notice title={k} item::{i['published']} | {i['title']} | {i['link']}")
-          f = b.fetch(b.FEEDS["topgear"][0][1][0])
-          for e in f.entries:
-              src = e.get("source") or {}
-              print("RAW |", e.get("published"), "|", e.get("title"), "|", src.get("href"))
+          for u in ["https://www.bing.com/news/search?q=site%3atopgear.com&format=rss", "scrape:topgear"]:
+              f = b.SPECIAL[u]() if u in b.SPECIAL else b.fetch(u)
+              for e in (f.entries if f else []):
+                  print("RAW |", u[:20], "|", e.get("published"), "|", e.get("title"), "|", e.get("link"))
+          import re
+          page = b.get("https://www.topgear.com/car-news").text
+          print("PAGELEN", len(page), "carnews links", len(re.findall(r'href="[^"]*/car-news/', page)))
+          print("RAW | json-ld", len(re.findall(r'application/ld\+json', page)), "| next", "__NEXT_DATA__" in page)
           PY
