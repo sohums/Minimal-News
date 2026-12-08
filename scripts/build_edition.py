@@ -263,6 +263,8 @@ def scrape_topgear() -> feedparser.FeedParserDict | None:
     return feedparser.FeedParserDict(entries=entries, feed={"title": "Top Gear car news page"})
 
 
+SPEC_PAGE = re.compile(r"topgear\.com/car-reviews/\d+/")  # Top Gear spec sheets, not stories
+
 SPECIAL = {"scrape:ap": scrape_ap, "scrape:topgear": scrape_topgear, "api:hn": fetch_hn_api}
 
 
@@ -359,7 +361,7 @@ def gather(outlet: str) -> tuple[list[dict], list[str]]:
                 continue
             if not title or not link:
                 continue
-            if re.search(r"topgear\.com/car-reviews/\d+/", link):
+            if SPEC_PAGE.search(link):
                 continue  # Top Gear spec-sheet pages, not stories
             if re.search(r"\bsponsored\b", title, re.I):
                 continue
@@ -674,6 +676,8 @@ def main() -> int:
         chosen = finalize(key, items, picks)
         if key in SITE_ONLY:
             resolve_google_links(chosen)
+            # Google links are only known once resolved: drop spec sheets then
+            chosen = [c for c in chosen if not SPEC_PAGE.search(c["link"])]
         outlets[key] = {"name": name, "items": [
             {k: c[k] for k in ("title", "link", "published", "lighter", "scores", "total", "reason")}
             for c in chosen]}
