@@ -230,7 +230,11 @@ def scrape_topgear() -> feedparser.FeedParserDict | None:
     try:
         nd = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', page, re.S)
         results = json.loads(nd.group(1))["props"]["pageProps"]["newsResults"]["results"]
-        for r in results:
+    except Exception as e:  # noqa: BLE001
+        results = []
+        log(f"  Top Gear story list not found ({type(e).__name__}); reading links instead")
+    for r in results:
+        try:
             if r.get("sponsored") or not r.get("title") or not r.get("path"):
                 continue
             ts = r.get("created") or r.get("changed")
@@ -238,8 +242,8 @@ def scrape_topgear() -> feedparser.FeedParserDict | None:
                 title=r["title"].strip(), link="https://www.topgear.com" + r["path"],
                 summary=r.get("description") or "",
                 published_parsed=datetime.fromisoformat(ts).astimezone(timezone.utc).timetuple() if ts else None))
-    except Exception as e:  # noqa: BLE001
-        log(f"  Top Gear story list not found ({type(e).__name__}); reading links instead")
+        except Exception as e:  # noqa: BLE001
+            log(f"  skipped a Top Gear story ({type(e).__name__})")
     if entries:
         log(f"  ok {len(entries)} stories from the Top Gear car news page")
         return feedparser.FeedParserDict(entries=entries, feed={"title": "Top Gear car news page"})
@@ -514,10 +518,11 @@ def finalize(key: str, items: list[dict], picks: list[dict] | None) -> list[dict
     newest = [i for i in items if i["pool"] == "main" and i["id"] not in used]
     if key not in KEEP_ORDER:  # front-page order already is the ranking
         newest.sort(key=lambda i: i["published"] or "", reverse=True)
+    kind = "top" if key in KEEP_ORDER else "newest"
     while len(out) < 6 and newest:
         it = newest.pop(0)
         filler = {**it, "lighter": False, "scores": None, "total": None,
-                  "reason": "Fallback: newest story" if picks is None else "Filled: next newest story"}
+                  "reason": (f"Fallback: {kind} story" if picks is None else f"Filled: next {kind} story")}
         # keep the lighter pick last
         if out and out[-1]["lighter"]:
             out.insert(len(out) - 1, filler)

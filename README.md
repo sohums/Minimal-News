@@ -16,7 +16,7 @@ Editions are saved encrypted (AES-GCM, key from PBKDF2-SHA256 of `SITE_PASSWORD`
 2. Settings › Pages › Source: GitHub Actions.
 3. Actions › Edition › Run workflow (tick "force") to build the first edition now.
 
-Without the key, editions still publish with the newest 6 stories per outlet.
+Without the key, editions still publish with the newest 6 stories per outlet (the top 6 for Hacker News).
 
 ## Sources
 - TechCrunch: techcrunch.com/feed/
