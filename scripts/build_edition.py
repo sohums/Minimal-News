@@ -247,7 +247,7 @@ def scrape_topgear() -> feedparser.FeedParserDict | None:
     if entries:
         log(f"  ok {len(entries)} stories from the Top Gear car news page")
         return feedparser.FeedParserDict(entries=entries, feed={"title": "Top Gear car news page"})
-    for m in re.finditer(r'<a[^>]+href="((?:https://www\.topgear\.com)?/car-news/[^/"#?]+/[^/"#?]+)"[^>]*>(.*?)</a>', page, re.S):
+    for m in re.finditer(r'<a[^>]+href="((?:https://www\.topgear\.com)?/car-news/[^/"#?]+(?:/[^/"#?]+)?)"[^>]*>(.*?)</a>', page, re.S):
         link = m.group(1)
         if link.startswith("/"):
             link = "https://www.topgear.com" + link
