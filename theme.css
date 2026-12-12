@@ -1,0 +1,16 @@
+/* Minimal News: shared theme. Light is the Broadsheet paper; dark is ink-black newsprint.
+   Any page can link this file and theme.js to get the palette and the toggle. */
+:root{
+  --paper:#F4F0E6;--ink:#151412;--mute:#5E5A52;--rule:#D3CBBB;--red:#C8102E;
+  --foot-bg:#151412;--foot-ink:#F4F0E6;--foot-mute:#BDB6A8;
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --paper:#171512;--ink:#ECE5D6;--mute:#A8A194;--rule:#3A362F;--red:#EE4459;
+  --foot-bg:#0C0B09;--foot-ink:#ECE5D6;--foot-mute:#8F897D;
+  color-scheme:dark;
+}
+
+.theme-btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:-10px 0;padding:0 2px;background:none;border:0;cursor:pointer;color:var(--ink);font-family:'Libre Franklin',sans-serif;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.12em}
+.theme-btn:hover{color:var(--red)}
+.theme-btn svg{width:16px;height:16px;flex:none}

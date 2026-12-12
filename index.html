@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <base target="_blank">
 <title>Minimal News</title>
+<script src="theme.js"></script>
+<link rel="stylesheet" href="theme.css">
 <meta name="description" content="AP News, CNBC, The Verge, TechCrunch, Hacker News and Top Gear, five times a day.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700;1,900&family=Source+Serif+4:wght@400;600&family=Libre+Franklin:wght@400;600;700&family=Instrument+Serif:ital@1&display=swap">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23151412'/%3E%3Ctext x='16' y='24' font-family='Georgia' font-weight='900' font-size='22' fill='%23F4F0E6' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
 <style>
-:root{--paper:#F4F0E6;--ink:#151412;--mute:#5E5A52;--rule:#D3CBBB;--red:#C8102E}
 *{box-sizing:border-box}
 body{margin:0;background:var(--paper);color:var(--ink);font-family:'Source Serif 4',Georgia,serif}
 a{color:var(--ink);text-decoration:none}a:hover{color:var(--red)}
@@ -22,6 +23,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--red);outline-offset
 
 .top{display:flex;flex-wrap:wrap;gap:12px 32px;justify-content:space-between;align-items:center;padding:14px 0;border-bottom:1px solid var(--ink);font-size:12px;font-weight:600}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--red);display:inline-block}
+.top-r{display:flex;align-items:center;gap:12px 28px;flex-wrap:wrap}
 .next{display:flex;align-items:center;gap:8px;font-weight:700;font-variant-numeric:tabular-nums}
 
 .mast{text-align:center;padding:44px 0 26px}
@@ -75,9 +77,11 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--red);outline-offset
   .edlabel{font-size:18px}
 }
 
-footer{background:var(--ink);color:var(--paper)}
+footer{background:var(--foot-bg);color:var(--foot-ink)}
 body.locked .site{display:none}
-.gate{display:none;min-height:100vh;align-items:center;justify-content:center;padding:24px}
+.gate .gate-theme{position:absolute;top:14px;right:clamp(20px,5.5vw,80px);margin:0;padding:0 2px;background:none;color:var(--ink)}
+.gate .gate-theme:hover{background:none;color:var(--red)}
+.gate{display:none;position:relative;min-height:100vh;align-items:center;justify-content:center;padding:24px}
 body.locked .gate{display:flex}
 .gate form{width:100%;max-width:420px;text-align:center;border-top:3px solid var(--ink);border-bottom:1px solid var(--ink);padding:40px 0 36px}
 .gate h1{margin:0;font-weight:900;font-size:clamp(44px,10vw,64px);line-height:1;letter-spacing:-.02em}
@@ -90,11 +94,12 @@ body.locked .gate{display:flex}
 .gate .err{min-height:22px;margin:12px 0 0;font-size:15px;font-style:italic;color:var(--red)}
 footer .wrap{padding-top:32px;padding-bottom:32px;display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}
 footer .disp{font-weight:900;font-size:28px}
-footer .cap{font-size:12px;color:#BDB6A8}
+footer .cap{font-size:12px;color:var(--foot-mute)}
 </style>
 </head>
 <body class="locked">
 <main class="gate">
+  <button type="button" class="theme-btn gate-theme" data-theme-toggle>Dark</button>
   <form id="gate" autocomplete="on">
     <h1 class="disp">Minimal News</h1>
     <p>Enter the password to read today's editions.</p>
@@ -109,7 +114,10 @@ footer .cap{font-size:12px;color:#BDB6A8}
 <div class="wrap">
   <header class="top">
     <span class="cap" id="today">&nbsp;</span>
-    <span class="next"><span class="dot" aria-hidden="true"></span><span class="cap" id="countdown">&nbsp;</span></span>
+    <span class="top-r">
+      <span class="next"><span class="dot" aria-hidden="true"></span><span class="cap" id="countdown">&nbsp;</span></span>
+      <button type="button" class="theme-btn" data-theme-toggle>Dark</button>
+    </span>
   </header>
 
   <div class="mast">
@@ -325,9 +333,10 @@ footer .cap{font-size:12px;color:#BDB6A8}
   const WMO = c => c === 0 ? ['Clear', 'sun'] : c <= 2 ? ['Partly cloudy', 'partly'] : c === 3 ? ['Cloudy', 'cloud']
     : c <= 48 ? ['Fog', 'fog'] : c <= 57 ? ['Drizzle', 'rain'] : c <= 67 ? ['Rain', 'rain'] : c <= 77 ? ['Snow', 'snow']
     : c <= 82 ? ['Showers', 'rain'] : c <= 86 ? ['Snow showers', 'snow'] : ['Thunderstorms', 'storm'];
-  // Meteocons line icons (MIT, Bas Milius), cloud outlines darkened to suit the paper.
-  const icon = k => `<img src="icons/${k}.svg" width="60" height="60" alt="" class="wx-big">`;
-  const smallIcon = code => { const [label, k] = WMO(code); return `<span class="wx-ic" title="${label}"><img src="icons/${k}.svg" width="36" height="36" alt="${label}"></span>`; };
+  // Meteocons line icons (MIT, Bas Milius), cloud outlines darkened to suit the paper;
+  // icons/dark/ has lightened outlines for the dark theme, and theme.js swaps them on toggle.
+  const icon = k => `<img src="${mnTheme.icon(k)}" data-wx="${k}" width="60" height="60" alt="" class="wx-big">`;
+  const smallIcon = code => { const [label, k] = WMO(code); return `<span class="wx-ic" title="${label}"><img src="${mnTheme.icon(k)}" data-wx="${k}" width="36" height="36" alt="${label}"></span>`; };
   const deg = v => `${Math.round(v)}°`;
 
   async function loadWeather() {
