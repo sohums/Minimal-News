@@ -379,6 +379,7 @@ body.reading .reader{display:block}
     const a = arts?.outlets?.[k]?.[n];
     let paras = (a?.paras || []).slice();
     if (paras.length && norm(paras[0]) === norm(h.title)) paras.shift();
+    if (a?.kind === 'summary' && norm(paras[0]).startsWith(norm(h.title))) { paras = []; a.kind = 'none'; }
     const when = h.published ? fmt(new Date(h.published), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
     const out = isHN && a?.story_url ? `<a href="${esc(a.story_url)}" target="_blank" rel="noopener">${esc(host(a.story_url))} ↗</a>` : '';
     let note = '';

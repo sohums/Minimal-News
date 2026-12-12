@@ -337,6 +337,9 @@ def article_for(outlet: str, c: dict) -> dict:
     if paras:
         return {"kind": "full", "paras": paras}
     summ = c.get("full_summary") or c.get("summary") or ""
+    norm = lambda t: re.sub(r"[^a-z0-9]+", " ", t.lower()).strip()
+    if norm(summ).startswith(norm(c["title"])):
+        summ = ""  # aggregator items (Google News) repeat the headline as the summary
     return {"kind": "summary" if summ else "none", "paras": [summ] if summ else []}
 
 
