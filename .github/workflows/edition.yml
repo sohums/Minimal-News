@@ -1,13 +1,15 @@
 name: Edition
 
 # Editions are at 8 AM, 11 AM, 2 PM, 5 PM and 8 PM New York time.
-# GitHub's scheduler is best-effort: it can start late or drop runs. So this
-# checks every 15 minutes; the script builds an edition from 15 minutes before
-# its slot until it exists (giving up 2.5 hours after the slot), and every
-# other check exits in seconds without deploying.
+# GitHub's scheduler is best-effort: it can start late or drop runs, and it
+# drops the most at busy minutes (:00, :15, :30, :45). So checks run three
+# times an hour at off-peak minutes, only in the hours that can hold a slot
+# or its 2.5-hour catch-up window (12:00-02:59 UTC covers both EST and EDT).
+# The script builds an edition from 15 minutes before its slot until it exists,
+# and every other check exits in seconds without deploying.
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "4,23,47 0-2,12-23 * * *"
   workflow_dispatch:
     inputs:
       force:
