@@ -79,7 +79,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--red);outline-offset
 
 footer{background:var(--foot-bg);color:var(--foot-ink)}
 body.locked .site{display:none}
-.gate .gate-theme{position:absolute;top:14px;right:clamp(20px,5.5vw,80px);margin:0;padding:0 2px;background:none;color:var(--ink)}
+.gate .gate-theme{position:absolute;top:14px;right:clamp(7px,calc(5.5vw - 13px),67px);margin:0;padding:0;background:none;color:var(--ink)}
 .gate .gate-theme:hover{background:none;color:var(--red)}
 .gate{display:none;position:relative;min-height:100vh;align-items:center;justify-content:center;padding:24px}
 body.locked .gate{display:flex}
@@ -124,7 +124,7 @@ body.reading .reader{display:block}
 </head>
 <body class="locked">
 <main class="gate">
-  <button type="button" class="theme-btn gate-theme" data-theme-toggle>Dark</button>
+  <button type="button" class="theme-btn gate-theme" data-theme-toggle aria-label="Dark mode"></button>
   <form id="gate" autocomplete="on">
     <h1 class="disp">Minimal News</h1>
     <p>Enter the password to read today's editions.</p>
@@ -150,7 +150,7 @@ body.reading .reader{display:block}
     <span class="cap" id="today">&nbsp;</span>
     <span class="top-r">
       <span class="next"><span class="dot" aria-hidden="true"></span><span class="cap" id="countdown">&nbsp;</span></span>
-      <button type="button" class="theme-btn" data-theme-toggle>Dark</button>
+      <button type="button" class="theme-btn" data-theme-toggle aria-label="Dark mode"></button>
     </span>
   </header>
 

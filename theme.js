@@ -16,7 +16,9 @@
     var btns = document.querySelectorAll('[data-theme-toggle]');
     for (var i = 0; i < btns.length; i++) {
       var b = btns[i];
-      b.innerHTML = ICON + '<span>' + (dark ? 'Light' : 'Dark') + '</span>';
+      b.innerHTML = ICON;
+      b.setAttribute('aria-label', 'Dark mode');
+      b.setAttribute('aria-pressed', dark ? 'true' : 'false');
       b.title = dark ? 'Switch to light mode' : 'Switch to dark mode';
     }
     var imgs = document.querySelectorAll('img[data-wx]');
