@@ -95,6 +95,31 @@ body.locked .gate{display:flex}
 footer .wrap{padding-top:32px;padding-bottom:32px;display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}
 footer .disp{font-weight:900;font-size:28px}
 footer .cap{font-size:12px;color:var(--foot-mute)}
+/* ---------- reader page */
+body.reading .front{display:none}
+.reader{display:none}
+body.reading .reader{display:block}
+.rtop{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--ink)}
+.rbtn{display:inline-flex;align-items:center;min-height:44px;font-size:12px;font-weight:700;background:none;border:0;padding:0 4px;cursor:pointer;color:var(--ink)}
+.rbtn:hover{color:var(--red)}
+.rtop .rbtn:last-child{justify-self:end;text-align:right}
+.rtop .rbtn:first-child{justify-self:start}
+.rmast{font-weight:900;font-size:22px;letter-spacing:-.01em;white-space:nowrap}
+.rart{max-width:700px;margin:0 auto;padding:44px 0 80px}
+.rsrc{margin:0 0 14px;font-size:11px;font-weight:700;color:var(--red)}
+.rart h1{margin:0 0 18px;font-weight:900;font-size:clamp(32px,4.6vw,50px);line-height:1.1;letter-spacing:-.015em}
+.rfrom{margin:0 0 8px;font-size:15px;font-style:italic;color:var(--mute)}
+.rfrom a{border-bottom:1px solid var(--rule)}
+.rbody{border-top:1px solid var(--ink);padding-top:26px;margin-top:22px}
+.rbody p{margin:0 0 1.1em;font-size:19px;line-height:1.65}
+.rnote{margin:28px 0 0;padding-top:16px;border-top:1px solid var(--rule);font-style:italic;color:var(--mute);font-size:16px}
+.rnote a{color:var(--ink);border-bottom:1px solid var(--rule)}
+@media(max-width:760px){
+  .rmast{display:none}
+  .rtop{grid-template-columns:1fr 1fr}
+  .rart{padding-top:28px}
+  .rbody p{font-size:18px}
+}
 </style>
 </head>
 <body class="locked">
@@ -111,7 +136,16 @@ footer .cap{font-size:12px;color:var(--foot-mute)}
   </form>
 </main>
 <div class="site">
-<div class="wrap">
+<div class="wrap reader" id="reader">
+  <header class="rtop">
+    <a href="#" class="rbtn cap" id="back" target="_self">‹ Back</a>
+    <span class="rmast disp" aria-hidden="true">Minimal News</span>
+    <a href="#" class="rbtn cap" id="orig" target="_blank" rel="noopener">Read the article ↗</a>
+  </header>
+  <div class="double"></div>
+  <article class="rart" id="rart" aria-live="polite"></article>
+</div>
+<div class="wrap front">
   <header class="top">
     <span class="cap" id="today">&nbsp;</span>
     <span class="top-r">
@@ -257,6 +291,7 @@ footer .cap{font-size:12px;color:var(--foot-mute)}
     tick(); setInterval(tick, 1000);
     loadWeather(); setInterval(loadWeather, 10 * 60000);
     refreshEditions(); setInterval(refreshEditions, 2 * 60000);
+    route();
   }
   async function boot() {
     let site;
@@ -306,11 +341,78 @@ footer .cap{font-size:12px;color:var(--foot-mute)}
     $('grid').innerHTML = ORDER.map(([k, name]) => {
       const items = (ed.outlets?.[k]?.items) || [];
       const body = items.length
-        ? items.map(h => `<a href="${esc(h.link)}" target="_blank" rel="noopener">${esc(h.title)}</a>`).join('')
+        ? items.map((h, i) => `<a href="#/read/${esc(e.id)}/${k}/${i}" target="_self">${esc(h.title)}</a>`).join('')
         : '<p class="empty">No headlines this edition.</p>';
       return `<article class="src"><h2 class="disp">${esc(ed.outlets?.[k]?.name || name)}</h2>${body}</article>`;
     }).join('');
   }
+
+
+  // ---------- Reader page: #/read/<edition>/<outlet>/<n> shows the article's text
+  const artCache = {};
+  let fromFront = false, frontScroll = 0;
+  async function loadArticles(id) {
+    if (!(id in artCache)) {
+      try {
+        const r = await fetch(`data/articles/${id}.json` + bust());
+        artCache[id] = r.ok ? await decrypt(await r.json()) : null;
+      } catch { artCache[id] = null; }
+    }
+    return artCache[id];
+  }
+  const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+  const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  async function renderReader(edId, k, n) {
+    const art = $('rart');
+    art.innerHTML = '<p class="rnote">Loading…</p>';
+    $('orig').removeAttribute('href');
+    let ed, h;
+    try { ed = await loadEdition(edId); h = ed.outlets?.[k]?.items?.[n]; } catch {}
+    if (!h) { art.innerHTML = '<p class="rnote">This article could not be found.</p>'; return; }
+    const name = ed.outlets[k].name || k;
+    const isHN = k === 'hn';
+    const o = $('orig');
+    o.href = h.link;
+    o.textContent = isHN ? 'Discussion on HN ↗' : `Read on ${name} ↗`;
+    const arts = await loadArticles(edId);
+    if (location.hash !== `#/read/${edId}/${k}/${n}`) return; // user moved on
+    const a = arts?.outlets?.[k]?.[n];
+    let paras = (a?.paras || []).slice();
+    if (paras.length && norm(paras[0]) === norm(h.title)) paras.shift();
+    const when = h.published ? fmt(new Date(h.published), { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
+    const out = isHN && a?.story_url ? `<a href="${esc(a.story_url)}" target="_blank" rel="noopener">${esc(host(a.story_url))} ↗</a>` : '';
+    let note = '';
+    const link = `<a href="${esc(h.link)}" target="_blank" rel="noopener">${isHN ? 'the discussion on Hacker News' : `the full story on ${esc(name)}`}</a>`;
+    if (!arts) note = `Article text is saved with editions from December 12, 2026 onward. Read ${link}.`;
+    else if (!a || a.kind === 'none') note = isHN
+      ? `${a?.story_url ? 'The linked story could not be read here.' : 'This post has no text.'} Read ${a?.comments != null ? `the ${a.comments} comments on` : 'the discussion on'} <a href="${esc(h.link)}" target="_blank" rel="noopener">Hacker News</a>.`
+      : `${esc(name)} did not let us save this article's text. Read ${link}.`;
+    else if (a.kind === 'summary') note = `This is ${esc(name)}'s summary; the full text could not be saved. Read ${link}.`;
+    art.innerHTML = `<p class="cap rsrc">${esc(name)}${when ? ' · ' + esc(when) : ''}</p>
+      <h1 class="disp">${esc(h.title)}</h1>
+      ${out ? `<p class="rfrom">Story from ${out}</p>` : ''}
+      <div class="rbody">${paras.map(p => `<p>${esc(p)}</p>`).join('')}${note ? `<p class="rnote">${note}</p>` : ''}</div>`;
+  }
+  function route() {
+    const m = location.hash.match(/^#\/read\/([\w-]+)\/(\w+)\/(\d+)$/);
+    if (m) {
+      if (!document.body.classList.contains('reading')) frontScroll = scrollY;
+      document.body.classList.add('reading');
+      document.title = 'Minimal News';
+      scrollTo(0, 0);
+      renderReader(m[1], m[2], +m[3]);
+    } else if (document.body.classList.contains('reading')) {
+      document.body.classList.remove('reading');
+      scrollTo(0, frontScroll);
+    }
+  }
+  $('grid').addEventListener('click', ev => { if (ev.target.closest('a[href^="#/read/"]')) fromFront = true; });
+  $('back').onclick = ev => {
+    ev.preventDefault();
+    if (fromFront) { fromFront = false; history.back(); }
+    else location.hash = '';
+  };
+  window.addEventListener('hashchange', route);
 
   $('prev').onclick = () => { if (pos < editions.length - 1) { pos++; renderEdition(); } };
   $('next').onclick = () => { if (pos > 0) { pos--; renderEdition(); } };

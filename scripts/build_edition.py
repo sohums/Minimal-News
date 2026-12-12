@@ -220,7 +220,8 @@ def fetch_hn_api() -> feedparser.FeedParserDict | None:
         t = time.gmtime(it["time"]) if it.get("time") else None
         entries.append(feedparser.FeedParserDict(
             title=it["title"], link=f"https://news.ycombinator.com/item?id={i}",
-            summary="", published_parsed=t, comment_count=it.get("descendants")))
+            summary="", published_parsed=t, comment_count=it.get("descendants"),
+            story_url=it.get("url") or "", story_text=it.get("text") or ""))
     if not entries:
         log("  HN API had no stories")
         return None
@@ -276,6 +277,92 @@ def scrape_topgear() -> feedparser.FeedParserDict | None:
 
 
 SPEC_PAGE = re.compile(r"topgear\.com/car-reviews/(\d+/|.*/specs?/?$)")  # Top Gear spec sheets, not stories
+
+# ---------------------------------------------------------------- article text
+
+ART_DIR = ROOT / "data" / "articles"
+MIN_TEXT = 400  # shorter extractions are teasers or paywall stubs
+MAX_TEXT = 40_000
+
+
+def paragraphs_from_html(fragment: str) -> list[str]:
+    """HN self-post text (HTML with <p> breaks) as paragraphs."""
+    parts = re.split(r"<p>|</p>|<br\s*/?>", fragment or "")
+    return [p for p in (clean(x, 5000) for x in parts) if p]
+
+
+def fetch_text(url: str) -> list[str]:
+    """Main text of an article page as paragraphs; [] when it can't be read."""
+    import trafilatura
+    page = None
+    for ua in (BROWSER_UA, UA):
+        try:
+            r = requests.get(url, headers={"User-Agent": ua, "Accept-Language": "en-US,en;q=0.9",
+                                           "Accept": "text/html,application/xhtml+xml"}, timeout=15)
+            if r.ok and "html" in r.headers.get("content-type", "html"):
+                page = r.text
+                break
+            log(f"  article {r.status_code}: {url}")
+        except Exception as e:  # noqa: BLE001
+            log(f"  article failed {url}: {type(e).__name__}")
+    if not page:
+        return []
+    text = trafilatura.extract(page, url=url, include_comments=False, include_tables=False,
+                               favor_precision=True, deduplicate=True) or ""
+    if len(text) < MIN_TEXT:
+        log(f"  article too short ({len(text)} chars): {url}")
+        return []
+    paras, size = [], 0
+    for line in text.split("\n"):
+        line = line.strip()
+        if not line:
+            continue
+        paras.append(line)
+        size += len(line)
+        if size > MAX_TEXT:
+            break
+    return paras
+
+
+def article_for(outlet: str, c: dict) -> dict:
+    """Text for the reader page: the article's own text, else the feed summary."""
+    if outlet == "hn":
+        url = c.get("story_url") or ""
+        paras = paragraphs_from_html(c.get("story_text", "")) if c.get("story_text") else []
+        if url and not paras:
+            paras = fetch_text(url)
+        kind = "full" if paras else "none"
+        return {"kind": kind, "paras": paras, "story_url": url, "comments": c.get("comments")}
+    paras = fetch_text(c["link"])
+    if paras:
+        return {"kind": "full", "paras": paras}
+    summ = c.get("full_summary") or c.get("summary") or ""
+    return {"kind": "summary" if summ else "none", "paras": [summ] if summ else []}
+
+
+def gather_articles(chosen_by: dict[str, list[dict]]) -> dict[str, list[dict]]:
+    from concurrent.futures import ThreadPoolExecutor
+    jobs = [(k, i, c) for k, cs in chosen_by.items() for i, c in enumerate(cs)]
+    out = {k: [None] * len(cs) for k, cs in chosen_by.items()}
+
+    def run(job):
+        k, i, c = job
+        try:
+            return k, i, article_for(k, c)
+        except Exception as e:  # noqa: BLE001
+            log(f"  article error {c.get('link')}: {type(e).__name__}")
+            return k, i, {"kind": "none", "paras": []}
+
+    with ThreadPoolExecutor(8) as pool:
+        for k, i, a in pool.map(run, jobs):
+            out[k][i] = a
+    for k, arts in out.items():
+        n = len(arts)
+        full = sum(a["kind"] == "full" for a in arts)
+        summ = sum(a["kind"] == "summary" for a in arts)
+        log(f"  article text {k}: {full}/{n} full, {summ} summary only, {n - full - summ} none")
+    return out
+
 
 SPECIAL = {"scrape:ap": scrape_ap, "scrape:topgear": scrape_topgear, "api:hn": fetch_hn_api}
 
@@ -367,7 +454,9 @@ def gather(outlet: str) -> tuple[list[dict], list[str]]:
             title = site_title(e, outlet) if outlet in SITE_ONLY else e.get("title", "")
             title = html.unescape((title or "").strip())
             link = e.get("link", "").strip()
+            story_url = e.get("story_url", "")
             if outlet == "hn" and e.get("comments"):
+                story_url = link  # hnrss/official RSS: the link is the story
                 link = e["comments"].strip()  # the HN discussion, not the article
             if "bing.com/news/apiclick" in link:  # Bing wraps the article URL
                 from urllib.parse import parse_qs, urlparse
@@ -392,6 +481,9 @@ def gather(outlet: str) -> tuple[list[dict], list[str]]:
                 "link": link,
                 "published": entry_time(e),
                 "summary": clean(e.get("summary", "")),
+                "full_summary": clean(e.get("summary", ""), 1200),
+                "story_url": story_url,
+                "story_text": e.get("story_text", ""),
                 "comments": comment_count(e),
             })
     if outlet in BY_COMMENTS:  # most comments first; ties keep front-page order
@@ -691,7 +783,7 @@ def main() -> int:
         if live:
             errors.append("no CLAUDE_CODE_OAUTH_TOKEN or ANTHROPIC_API_KEY: newest 6 shown")
 
-    outlets = {}
+    outlets, chosen_by = {}, {}
     for key, name in OUTLETS.items():
         items = pools[key]
         if not items:
@@ -709,6 +801,7 @@ def main() -> int:
             resolve_google_links(chosen)
             # Google links are only known once resolved: drop spec sheets then
             chosen = [c for c in chosen if not SPEC_PAGE.search(c["link"])]
+        chosen_by[key] = chosen
         outlets[key] = {"name": name, "items": [
             {k: c[k] for k in ("title", "link", "published", "lighter", "scores", "total", "reason")}
             for c in chosen]}
@@ -724,6 +817,15 @@ def main() -> int:
         "candidates": {k: len(v) for k, v in pools.items()},
         "sources": SOURCES_USED,
     }
+    log("fetching article text")
+    try:
+        arts = gather_articles(chosen_by)
+        ART_DIR.mkdir(parents=True, exist_ok=True)
+        (ART_DIR / f"{sid}.json").write_text(json.dumps(vault.encrypt({"id": sid, "outlets": arts})))
+        edition["articles"] = True
+    except Exception as e:  # noqa: BLE001
+        log(f"article text failed: {e}")
+        errors.append(f"article text failed: {type(e).__name__}")
     path.write_text(json.dumps(vault.encrypt(edition)))
     entries = [e for e in index["editions"] if e["id"] != sid]
     entries.insert(0, {"id": sid, "slot": slot.isoformat(), "label": slot_label(slot)})

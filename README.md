@@ -4,8 +4,8 @@ AP News, CNBC, The Verge, TechCrunch, Hacker News and Top Gear, five times a day
 
 ![Minimal News](docs/screenshot.png)
 
-- `index.html`: the page (Broadsheet design). Reads saved editions from `data/editions/` and live weather from Open-Meteo.
-- `scripts/build_edition.py`: fetches the feeds, ranks them with Claude (rubric v2.3; Hacker News is picked by comment count instead), saves `data/editions/<YYYY-MM-DD-HH00>.json` and `index.json`. Each pick keeps its scores and a one-line reason for auditing.
+- `index.html`: the page (Broadsheet design). Reads saved editions from `data/editions/` and live weather from Open-Meteo. Clicking a headline opens a reader page (`#/read/<edition>/<outlet>/<n>`) with the article's text, a Back button and a button to the real article.
+- `scripts/build_edition.py`: fetches the feeds, ranks them with Claude (rubric v2.3; Hacker News is picked by comment count instead), saves `data/editions/<YYYY-MM-DD-HH00>.json` and `index.json`. Each pick keeps its scores and a one-line reason for auditing. It then fetches each picked article and extracts its text with trafilatura into `data/articles/<id>.json` (encrypted like the editions); when a page can't be read, the feed summary is kept instead. For Hacker News it reads the linked story (or the post's own text for Ask HN), and the reader's button goes to the HN discussion.
 - `.github/workflows/edition.yml`: runs the script ~10 minutes before 8 AM, 11 AM, 2 PM, 5 PM and 8 PM ET, commits the edition and deploys the page to GitHub Pages.
 
 ## Password

@@ -4,3 +4,4 @@ requests>=2.31
 pydantic>=2.7
 googlenewsdecoder==0.2.2
 cryptography>=42
+trafilatura>=2.0,<3
