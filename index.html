@@ -21,9 +21,11 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--red);outline-offset
 .wrap{max-width:1440px;margin:0 auto;padding:0 clamp(20px,5.5vw,80px)}
 .disp{font-family:'Playfair Display',serif}
 
-.top{display:flex;flex-wrap:wrap;gap:12px 32px;justify-content:space-between;align-items:center;padding:14px 0;border-bottom:1px solid var(--ink);font-size:12px;font-weight:600}
+.top{display:grid;grid-template-columns:1fr auto auto;grid-template-areas:'date next theme';gap:10px 28px;align-items:center;padding:14px 0;border-bottom:1px solid var(--ink);font-size:12px;font-weight:600}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--red);display:inline-block}
-.top-r{display:flex;align-items:center;gap:12px 28px;flex-wrap:wrap}
+#today{grid-area:date}
+.top .next{grid-area:next}
+.top .theme-btn{grid-area:theme}
 .next{display:flex;align-items:center;gap:8px;font-weight:700;font-variant-numeric:tabular-nums}
 
 .mast{text-align:center;padding:44px 0 26px}
@@ -66,6 +68,7 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--red);outline-offset
 .src a{font-size:17px;line-height:1.4;padding:14px 0;border-bottom:1px solid var(--rule)}
 .src .empty{font-style:italic;color:var(--mute);padding:14px 0}
 @media(max-width:760px){
+  .top{grid-template-columns:1fr auto;grid-template-areas:'date theme' 'next next'}
   .grid{grid-template-columns:minmax(0,1fr)}
   .src{padding:0}
   .src:nth-child(even){border-left:0}
@@ -148,10 +151,8 @@ body.reading .reader{display:block}
 <div class="wrap front">
   <header class="top">
     <span class="cap" id="today">&nbsp;</span>
-    <span class="top-r">
-      <span class="next"><span class="dot" aria-hidden="true"></span><span class="cap" id="countdown">&nbsp;</span></span>
-      <button type="button" class="theme-btn" data-theme-toggle aria-label="Dark mode"></button>
-    </span>
+    <span class="next"><span class="dot" aria-hidden="true"></span><span class="cap" id="countdown">&nbsp;</span></span>
+    <button type="button" class="theme-btn" data-theme-toggle aria-label="Dark mode"></button>
   </header>
 
   <div class="mast">
