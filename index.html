@@ -49,9 +49,10 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--red);outline-offset
 .wx-big{display:block;margin:-10px -6px -10px 0}
 .wx-days{position:relative;padding-left:32px;border-left:1px solid var(--rule)}
 .wx-days>.lbl{position:absolute;bottom:100%;left:32px;margin-bottom:6px;white-space:nowrap}
-.wx-days .lbl.red{color:var(--red)}
+.wx-days .lbl.red,.wx-hrs .lbl.red{color:var(--red)}
 .lo{font-weight:400;font-size:15px;color:var(--mute)}
 .wx-err{font-style:italic;color:var(--mute)}
+.wx-hrs>.lbl{display:none}
 
 .ednav{display:grid;grid-template-columns:auto 1fr auto;gap:8px 16px;align-items:center;padding:6px 0;border-bottom:1px solid var(--rule)}
 .edbtn{background:none;border:0;padding:0 4px;min-height:44px;cursor:pointer;color:var(--ink);font-size:12px;font-weight:700}
@@ -72,10 +73,22 @@ a:focus-visible,button:focus-visible{outline:2px solid var(--red);outline-offset
   .grid{grid-template-columns:minmax(0,1fr)}
   .src{padding:0}
   .src:nth-child(even){border-left:0}
-  .wx-group,.wx-days{padding-left:0;border-left:0}
-  .wx-days{display:flex;flex-direction:column;gap:8px}
-  .wx-days>.lbl{position:static;margin:0}
-  .wx-group{flex-wrap:wrap}
+  /* weather on phones: full-width bands, equal columns split by hairlines */
+  .wx{display:block;padding:20px 0 0}
+  .wx>*{padding:16px 0;border-top:1px solid var(--rule)}
+  .wx>.wx-now{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:0;border-top:0}
+  .wx-now #wx-icon{order:2;flex:none}
+  .wx-now .wx-big{width:96px;height:96px;margin:-12px -8px -12px 0}
+  .wx-now .temp{font-size:64px}
+  .wx-now .cond{font-size:17px}
+  .wx-hrs,.wx-days{display:flex;flex-direction:column;gap:10px;padding-left:0;border-left:0}
+  .wx-hrs>.lbl,.wx-days>.lbl{display:block;position:static;margin:0}
+  .wx-group{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;padding-left:0;border-left:0}
+  #wx-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .wx-group .wx-cell+.wx-cell{border-left:1px solid var(--rule);padding-left:12px}
+  .wx-cell .v{font-size:20px;white-space:nowrap}
+  .wx-cell .v.sm{font-size:20px}
+  .wx-ic{height:30px}
   .edmid{flex-direction:column;align-items:center;gap:2px}
   .edlabel{font-size:18px}
 }
@@ -122,6 +135,10 @@ body.reading .reader{display:block}
   .rtop{grid-template-columns:1fr 1fr}
   .rart{padding-top:28px}
   .rbody p{font-size:18px}
+}
+@media(max-width:359px){
+  #wx-stats{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:14px}
+  #wx-stats .wx-cell:nth-child(3){border-left:0;padding-left:0}
 }
 </style>
 </head>
@@ -171,7 +188,10 @@ body.reading .reader{display:block}
       </div>
     </div>
     <div class="wx-group" id="wx-stats"></div>
-    <div class="wx-group" id="wx-hours"></div>
+    <div class="wx-hrs">
+      <span class="cap lbl red">Next 3 hours</span>
+      <div class="wx-group" id="wx-hours"></div>
+    </div>
     <div class="wx-days">
       <span class="cap lbl red">Next 3 days</span>
       <div class="wx-group" style="padding-left:0;border-left:0" id="wx-days"></div>
