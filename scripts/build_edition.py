@@ -295,7 +295,8 @@ def paragraphs_from_html(fragment: str) -> list[str]:
 
 def fetch_text(url: str) -> tuple[list[str], str]:
     """Main text of an article page as paragraphs, and its byline from the
-    page's metadata; ([], "") when it can't be read."""
+    page's metadata. Paragraphs are [] when the text can't be read; the
+    byline is kept whenever the page itself loaded."""
     import trafilatura
     page = None
     for ua in (BROWSER_UA, UA):
@@ -310,11 +311,15 @@ def fetch_text(url: str) -> tuple[list[str], str]:
             log(f"  article failed {url}: {type(e).__name__}")
     if not page:
         return [], ""
+    try:
+        author = trafilatura.extract_metadata(page, default_url=url).author or ""
+    except Exception:  # noqa: BLE001
+        author = ""
     text = trafilatura.extract(page, url=url, include_comments=False, include_tables=False,
                                favor_precision=True, deduplicate=True) or ""
     if len(text) < MIN_TEXT:
         log(f"  article too short ({len(text)} chars): {url}")
-        return [], ""
+        return [], author
     paras, size = [], 0
     for line in text.split("\n"):
         line = line.strip()
@@ -324,10 +329,6 @@ def fetch_text(url: str) -> tuple[list[str], str]:
         size += len(line)
         if size > MAX_TEXT:
             break
-    try:
-        author = trafilatura.extract_metadata(page, default_url=url).author or ""
-    except Exception:  # noqa: BLE001
-        author = ""
     return paras, author
 
 
@@ -335,7 +336,8 @@ def fetch_text(url: str) -> tuple[list[str], str]:
 NOT_AUTHORS = re.compile(r"^(staff|admin|editor(ial)?s?|news ?desk|wire|the associated press|associated press|ap|"
                          r"cnbc( staff)?|the verge|techcrunch|top ?gear|bbc|reuters|unknown|none|anonymous)$", re.I)
 
-ROLE = re.compile(r"\b(editor|reporter|correspondent|writer|contributor|columnist|staff|updated|photograph)", re.I)
+ROLE = re.compile(r"\b(editor|reporter|correspondent|writer|contributor|columnist|staff|updated|photographer)s?\b", re.I)
+SUFFIX = re.compile(r"^(jr|sr|ii|iii|iv|md|m\.d|phd|ph\.d)\.?$", re.I)
 
 
 def clean_author(raw: str, outlet: str = "") -> str:
@@ -348,7 +350,12 @@ def clean_author(raw: str, outlet: str = "") -> str:
     raw = re.sub(r"^\s*by\s+", "", raw.strip(), flags=re.I)
     names = []
     for part in re.split(r"\s*(?:;|,|\||\band\b|&)\s*", raw):
-        part = re.sub(r"\s+", " ", part).strip(" .-–—")
+        part = re.sub(r"\s+", " ", part).strip(" -–—")
+        if SUFFIX.match(part):
+            if names:
+                names[-1] += ", " + part  # "Alex Smith, Jr." is one person
+            continue
+        part = part.rstrip(".") if not re.search(r"\b[A-Z]\.$", part) else part
         if (not part or len(part) > 60 or NOT_AUTHORS.match(part) or ROLE.search(part)
                 or part.lower() == OUTLETS.get(outlet, "").lower()):
             continue
