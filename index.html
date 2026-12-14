@@ -409,6 +409,7 @@ body.reading .reader{display:block}
       return;
     }
     if (!h) { art.innerHTML = '<p class="rnote">This article could not be found.</p>'; return; }
+    document.title = `${h.title} — Minimal News`;
     const name = ed.outlets[k].name || k;
     const isHN = k === 'hn';
     const o = $('orig');
@@ -444,6 +445,7 @@ body.reading .reader{display:block}
       renderReader(m[1], m[2], +m[3]);
     } else if (document.body.classList.contains('reading')) {
       document.body.classList.remove('reading');
+      document.title = 'Minimal News';
       scrollTo(0, frontScroll);
     }
   }
