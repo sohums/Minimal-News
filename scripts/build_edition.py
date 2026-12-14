@@ -293,8 +293,9 @@ def paragraphs_from_html(fragment: str) -> list[str]:
     return [p for p in (clean(x, 5000) for x in parts) if p]
 
 
-def fetch_text(url: str) -> list[str]:
-    """Main text of an article page as paragraphs; [] when it can't be read."""
+def fetch_text(url: str) -> tuple[list[str], str]:
+    """Main text of an article page as paragraphs, and its byline from the
+    page's metadata; ([], "") when it can't be read."""
     import trafilatura
     page = None
     for ua in (BROWSER_UA, UA):
@@ -308,12 +309,12 @@ def fetch_text(url: str) -> list[str]:
         except Exception as e:  # noqa: BLE001
             log(f"  article failed {url}: {type(e).__name__}")
     if not page:
-        return []
+        return [], ""
     text = trafilatura.extract(page, url=url, include_comments=False, include_tables=False,
                                favor_precision=True, deduplicate=True) or ""
     if len(text) < MIN_TEXT:
         log(f"  article too short ({len(text)} chars): {url}")
-        return []
+        return [], ""
     paras, size = [], 0
     for line in text.split("\n"):
         line = line.strip()
@@ -323,26 +324,62 @@ def fetch_text(url: str) -> list[str]:
         size += len(line)
         if size > MAX_TEXT:
             break
-    return paras
+    try:
+        author = trafilatura.extract_metadata(page, default_url=url).author or ""
+    except Exception:  # noqa: BLE001
+        author = ""
+    return paras, author
+
+
+# Bylines that name the outlet or a wire desk rather than a person
+NOT_AUTHORS = re.compile(r"^(staff|admin|editor(ial)?s?|news ?desk|wire|the associated press|associated press|ap|"
+                         r"cnbc( staff)?|the verge|techcrunch|top ?gear|bbc|reuters|unknown|none|anonymous)$", re.I)
+
+ROLE = re.compile(r"\b(editor|reporter|correspondent|writer|contributor|columnist|staff|updated|photograph)", re.I)
+
+
+def clean_author(raw: str, outlet: str = "") -> str:
+    """A byline as names: "By Jane Doe, John Roe" -> "Jane Doe and John Roe".
+    Drops e-mail addresses, the outlet's own name and wire-desk credits;
+    "" when nothing that looks like a person is left."""
+    raw = html.unescape(re.sub(r"<[^>]+>", " ", raw or ""))
+    raw = re.sub(r"\S+@\S+\s*\(([^)]*)\)", r"\1", raw)  # "mail@x.com (Jane Doe)"
+    raw = re.sub(r"\S+@\S+", " ", raw)
+    raw = re.sub(r"^\s*by\s+", "", raw.strip(), flags=re.I)
+    names = []
+    for part in re.split(r"\s*(?:;|,|\||\band\b|&)\s*", raw):
+        part = re.sub(r"\s+", " ", part).strip(" .-–—")
+        if (not part or len(part) > 60 or NOT_AUTHORS.match(part) or ROLE.search(part)
+                or part.lower() == OUTLETS.get(outlet, "").lower()):
+            continue
+        if part.lower() not in (n.lower() for n in names):
+            names.append(part)
+    if not names:
+        return ""
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
 
 
 def article_for(outlet: str, c: dict) -> dict:
-    """Text for the reader page: the article's own text, else the feed summary."""
+    """Text for the reader page: the article's own text, else the feed summary,
+    with the author's name when the feed or the page gives one."""
     if outlet == "hn":
         url = c.get("story_url") or ""
         paras = paragraphs_from_html(c.get("story_text", "")) if c.get("story_text") else []
+        author = ""
         if url and not paras:
-            paras = fetch_text(url)
+            paras, author = fetch_text(url)
         kind = "full" if paras else "none"
-        return {"kind": kind, "paras": paras, "story_url": url, "comments": c.get("comments")}
-    paras = fetch_text(c["link"])
+        return {"kind": kind, "paras": paras, "story_url": url, "comments": c.get("comments"),
+                "author": clean_author(author)}
+    paras, page_author = fetch_text(c["link"])
+    author = clean_author(c.get("author", ""), outlet) or clean_author(page_author, outlet)
     if paras:
-        return {"kind": "full", "paras": paras}
+        return {"kind": "full", "paras": paras, "author": author}
     summ = c.get("full_summary") or c.get("summary") or ""
     norm = lambda t: re.sub(r"[^a-z0-9]+", " ", t.lower()).strip()
     if norm(summ).startswith(norm(c["title"])):
         summ = ""  # aggregator items (Google News) repeat the headline as the summary
-    return {"kind": "summary" if summ else "none", "paras": [summ] if summ else []}
+    return {"kind": "summary" if summ else "none", "paras": [summ] if summ else [], "author": author}
 
 
 def gather_articles(chosen_by: dict[str, list[dict]]) -> dict[str, list[dict]]:
@@ -356,7 +393,7 @@ def gather_articles(chosen_by: dict[str, list[dict]]) -> dict[str, list[dict]]:
             return k, i, article_for(k, c)
         except Exception as e:  # noqa: BLE001
             log(f"  article error {c.get('link')}: {type(e).__name__}")
-            return k, i, {"kind": "none", "paras": []}
+            return k, i, {"kind": "none", "paras": [], "author": ""}
 
     with ThreadPoolExecutor(8) as pool:
         for k, i, a in pool.map(run, jobs):
@@ -490,6 +527,7 @@ def gather(outlet: str) -> tuple[list[dict], list[str]]:
                 "story_url": story_url,
                 "story_text": e.get("story_text", ""),
                 "comments": comment_count(e),
+                "author": e.get("author", "") if outlet != "hn" else "",
             })
     if outlet in BY_COMMENTS:  # most comments first; ties keep front-page order
         items.sort(key=lambda i: -(i["comments"] or 0))
