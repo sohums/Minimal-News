@@ -474,12 +474,13 @@ body.reading .reader{display:block}
     // a reader showing "comes out at" opens the article once it is out
     if (readerWaitsFor && readerWaitsFor <= now && document.body.classList.contains('reading')) route();
   }
-  let indexSeq = 0;
+  let indexSeq = 0, appliedSeq = 0;
   async function refreshEditions() {
     const seq = ++indexSeq;
     try {
       const list = await loadIndex();
-      if (seq !== indexSeq) return; // a newer fetch started; let it win
+      if (seq < appliedSeq) return; // a newer response already arrived
+      appliedSeq = seq;
       indexList = list;
       showPublished();
     } catch {
