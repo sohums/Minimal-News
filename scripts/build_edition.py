@@ -34,6 +34,8 @@ import requests
 ET = ZoneInfo("America/New_York")
 SLOTS = [8, 11, 14, 17, 20]
 EARLY = timedelta(minutes=15)  # a run this close before a slot builds that slot
+# An edition built early is saved and deployed right away, but its "publish_at"
+# is the slot time itself: the page keeps it hidden until then.
 STALE = timedelta(hours=2, minutes=30)  # scheduled runs later than this skip
 MODEL = "claude-opus-5-5"
 ROOT = Path(__file__).resolve().parent.parent
@@ -813,6 +815,7 @@ def main() -> int:
         "id": sid,
         "slot": slot.isoformat(),
         "label": slot_label(slot),
+        "publish_at": slot.isoformat(),
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "ranked_by": ranked_by,
         "outlets": outlets,
@@ -831,7 +834,8 @@ def main() -> int:
         errors.append(f"article text failed: {type(e).__name__}")
     path.write_text(json.dumps(vault.encrypt(edition)))
     entries = [e for e in index["editions"] if e["id"] != sid]
-    entries.insert(0, {"id": sid, "slot": slot.isoformat(), "label": slot_label(slot)})
+    entries.insert(0, {"id": sid, "slot": slot.isoformat(), "label": slot_label(slot),
+                       "publish_at": slot.isoformat()})
     entries.sort(key=lambda e: e["slot"], reverse=True)
     INDEX.write_text(json.dumps({"editions": entries[:MAX_INDEX]}, indent=1))
     log(f"saved {path.name}; errors: {errors or 'none'}")
