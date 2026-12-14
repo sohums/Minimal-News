@@ -368,7 +368,7 @@ body.reading .reader{display:block}
     if (!e) { $('grid').innerHTML = ORDER.map(([, n]) => `<article class="src"><h2 class="disp">${n}</h2><p class="empty">Headlines arrive with the next edition.</p></article>`).join(''); return; }
     let ed;
     try { ed = await loadEdition(e.id); } catch { $('grid').innerHTML = '<p class="empty">This edition could not be loaded.</p>'; return; }
-    if (editions[pos] !== e) return; // user moved on
+    if (editions[pos]?.id !== e.id) return; // user moved on (compare ids: a refetch makes new objects)
     $('grid').innerHTML = ORDER.map(([k, name]) => {
       const items = (ed.outlets?.[k]?.items) || [];
       const body = items.length
@@ -400,6 +400,7 @@ body.reading .reader{display:block}
     let ed, h;
     readerWaitsFor = 0;
     try { ed = await loadEdition(edId); h = ed.outlets?.[k]?.items?.[n]; } catch {}
+    if (location.hash !== `#/read/${edId}/${k}/${n}`) return; // user moved on
     // the edition file carries its own slot, so this holds even before the index loads
     if (ed && !isOut(ed)) {
       art.innerHTML = `<p class="rnote">This edition comes out at ${esc(ed.label)}.</p>`;
@@ -473,9 +474,13 @@ body.reading .reader{display:block}
     // a reader showing "comes out at" opens the article once it is out
     if (readerWaitsFor && readerWaitsFor <= now && document.body.classList.contains('reading')) route();
   }
+  let indexSeq = 0;
   async function refreshEditions() {
+    const seq = ++indexSeq;
     try {
-      indexList = await loadIndex();
+      const list = await loadIndex();
+      if (seq !== indexSeq) return; // a newer fetch started; let it win
+      indexList = list;
       showPublished();
     } catch {
       if (!editions.length) { editions = []; renderEdition(); }
