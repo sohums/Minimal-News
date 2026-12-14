@@ -262,10 +262,17 @@ body.reading .reader{display:block}
     const h = Math.floor(secs / 3600), m = Math.floor(secs / 60) % 60, sec = String(secs % 60).padStart(2, '0');
     const until = h ? `${h} h ${m} min ${sec} s` : `${m} min ${sec} s`;
     $('countdown').textContent = `Next edition ${hourLabel(n)} · in ${until}`;
+    if (now.getTime() >= nextPublish) showPublished();
   }
 
   // ---------- Editions
-  let editions = [], pos = 0;
+  // `indexList` is everything in index.json; `editions` is only what is
+  // published. An edition is built up to 15 minutes before its slot and
+  // stays hidden until its publish time (the slot), so 11 AM shows at 11:00.
+  let indexList = [], editions = [], pos = 0;
+  const publishTime = e => new Date(e.publish_at || e.slot).getTime();
+  const isOut = (e, now = Date.now()) => publishTime(e) <= now;
+  let nextPublish = Infinity;
   const cache = {};
   const bust = () => `?t=${Math.floor(Date.now() / 60000)}`;
 
@@ -388,6 +395,8 @@ body.reading .reader{display:block}
     art.innerHTML = '<p class="rnote">Loading…</p>';
     $('orig').removeAttribute('href');
     let ed, h;
+    const listed = indexList.find(e => e.id === edId);
+    if (listed && !isOut(listed)) { art.innerHTML = `<p class="rnote">This edition comes out at ${esc(listed.label)}.</p>`; return; }
     try { ed = await loadEdition(edId); h = ed.outlets?.[k]?.items?.[n]; } catch {}
     if (!h) { art.innerHTML = '<p class="rnote">This article could not be found.</p>'; return; }
     const name = ed.outlets[k].name || k;
@@ -439,15 +448,23 @@ body.reading .reader{display:block}
   $('prev').onclick = () => { if (pos < editions.length - 1) { pos++; renderEdition(); } };
   $('next').onclick = () => { if (pos > 0) { pos--; renderEdition(); } };
 
+  // Shows the editions whose publish time has passed. Called when the index
+  // is refetched and, from tick(), the second a waiting edition's time comes.
+  function showPublished() {
+    const now = Date.now();
+    const list = indexList.filter(e => isOut(e, now));
+    nextPublish = Math.min(Infinity, ...indexList.filter(e => !isOut(e, now)).map(publishTime));
+    const wasLatest = pos === 0;
+    const curId = editions[pos]?.id;
+    const changed = list[0]?.id !== editions[0]?.id || list.length !== editions.length;
+    editions = list;
+    pos = wasLatest ? 0 : Math.max(0, editions.findIndex(e => e.id === curId));
+    if (changed || !$('grid').children.length) renderEdition();
+  }
   async function refreshEditions() {
     try {
-      const list = await loadIndex();
-      const wasLatest = pos === 0;
-      const curId = editions[pos]?.id;
-      const changed = list[0]?.id !== editions[0]?.id || list.length !== editions.length;
-      editions = list;
-      pos = wasLatest ? 0 : Math.max(0, editions.findIndex(e => e.id === curId));
-      if (changed || !$('grid').children.length) renderEdition();
+      indexList = await loadIndex();
+      showPublished();
     } catch {
       if (!editions.length) { editions = []; renderEdition(); }
     }
