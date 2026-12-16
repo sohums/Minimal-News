@@ -24,7 +24,13 @@
     var imgs = document.querySelectorAll('img[data-wx]');
     for (var j = 0; j < imgs.length; j++) imgs[j].src = icon(imgs[j].getAttribute('data-wx'));
   }
-  function apply(t) { root.setAttribute('data-theme', t); sync(); }
+  // The browser's own top bar (theme-color) matches the solid status bar in theme.css.
+  function tint(t) {
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (!m) { m = document.createElement('meta'); m.name = 'theme-color'; document.head.appendChild(m); }
+    m.content = t === 'dark' ? '#000000' : '#FFFFFF';
+  }
+  function apply(t) { root.setAttribute('data-theme', t); tint(t); sync(); }
   function set(t) { try { localStorage.setItem(KEY, t); } catch (e) {} apply(t); }
 
   apply(saved() || system());
