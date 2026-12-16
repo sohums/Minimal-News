@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFFFFF">
 <base target="_blank">
 <title>Minimal News</title>
 <script src="theme.js"></script>
@@ -18,7 +19,7 @@ body{margin:0;background:var(--paper);color:var(--ink);font-family:'Source Serif
 a{color:var(--ink);text-decoration:none}a:hover{color:var(--red)}
 a:focus-visible,button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
 .cap{font-family:'Libre Franklin',sans-serif;text-transform:uppercase;letter-spacing:.12em}
-.wrap{max-width:1440px;margin:0 auto;padding:0 clamp(20px,5.5vw,80px)}
+.wrap{max-width:1440px;margin:0 auto;padding:0 max(clamp(20px,5.5vw,80px),env(safe-area-inset-right,0px)) 0 max(clamp(20px,5.5vw,80px),env(safe-area-inset-left,0px))}
 .disp{font-family:'Playfair Display',serif}
 
 .top{display:grid;grid-template-columns:1fr auto auto;grid-template-areas:'date next theme';gap:10px 28px;align-items:center;padding:14px 0;border-bottom:1px solid var(--ink);font-size:12px;font-weight:600}
@@ -97,7 +98,7 @@ footer{background:var(--foot-bg);color:var(--foot-ink)}
 body.locked .site{display:none}
 .gate .gate-theme{position:absolute;top:14px;right:clamp(7px,calc(5.5vw - 13px),67px);margin:0;padding:0;background:none;color:var(--ink)}
 .gate .gate-theme:hover{background:none;color:var(--red)}
-.gate{display:none;position:relative;min-height:100vh;align-items:center;justify-content:center;padding:24px}
+.gate{display:none;position:relative;min-height:calc(100vh - env(safe-area-inset-top,0px));align-items:center;justify-content:center;padding:24px}
 body.locked .gate{display:flex}
 .gate form{width:100%;max-width:420px;text-align:center;border-top:3px solid var(--ink);border-bottom:1px solid var(--ink);padding:40px 0 36px}
 .gate h1{margin:0;font-weight:900;font-size:clamp(44px,10vw,64px);line-height:1;letter-spacing:-.02em}
