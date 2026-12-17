@@ -27,12 +27,15 @@ permissions:
   pages: write
   id-token: write
 
-concurrency:
-  group: edition
-  cancel-in-progress: false
-
+# Concurrency is per job, not per workflow. A workflow-level group let one
+# deploy that GitHub left "waiting" on the github-pages environment block
+# every later run, so no edition was built or published for hours.
 jobs:
   build:
+    # one build at a time, never cancelled, so two runs can't both save an edition
+    concurrency:
+      group: edition-build
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -85,7 +88,13 @@ jobs:
     needs: build
     # deploy on code pushes, manual runs, and scheduled runs that saved an edition
     if: needs.build.result == 'success' && (github.event_name != 'schedule' || needs.build.outputs.saved == 'true')
+    # every deploy publishes the latest main, so a newer one may replace an
+    # older one that is queued or stuck
+    concurrency:
+      group: edition-deploy
+      cancel-in-progress: true
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url || steps.deployment2.outputs.page_url }}
