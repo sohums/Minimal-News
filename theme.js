@@ -24,11 +24,15 @@
     var imgs = document.querySelectorAll('img[data-wx]');
     for (var j = 0; j < imgs.length; j++) imgs[j].src = icon(imgs[j].getAttribute('data-wx'));
   }
-  // The browser's own top bar (theme-color) matches the solid status bar in theme.css.
+  // Safari 26 colours the area behind the iPhone clock from .status-bar's inline background
+  // (it misses colour changes made only through CSS variables), and older browsers use theme-color.
   function tint(t) {
+    var c = t === 'dark' ? '#000000' : '#FFFFFF';
     var m = document.querySelector('meta[name="theme-color"]');
     if (!m) { m = document.createElement('meta'); m.name = 'theme-color'; document.head.appendChild(m); }
-    m.content = t === 'dark' ? '#000000' : '#FFFFFF';
+    m.content = c;
+    var bars = document.querySelectorAll('.status-bar');
+    for (var i = 0; i < bars.length; i++) bars[i].style.backgroundColor = c;
   }
   function apply(t) { root.setAttribute('data-theme', t); tint(t); sync(); }
   function set(t) { try { localStorage.setItem(KEY, t); } catch (e) {} apply(t); }
@@ -44,7 +48,8 @@
     var b = e.target.closest && e.target.closest('[data-theme-toggle]');
     if (b) set(get() === 'dark' ? 'light' : 'dark');
   });
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', sync); else sync();
+  function ready() { tint(get()); sync(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ready); else ready();
 
   window.mnTheme = { get: get, set: set, icon: icon };
 })();
