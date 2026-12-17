@@ -98,7 +98,7 @@ footer{background:var(--foot-bg);color:var(--foot-ink)}
 body.locked .site{display:none}
 .gate .gate-theme{position:absolute;top:14px;right:clamp(7px,calc(5.5vw - 13px),67px);margin:0;padding:0;background:none;color:var(--ink)}
 .gate .gate-theme:hover{background:none;color:var(--red)}
-.gate{display:none;position:relative;min-height:calc(100vh - max(12px,env(safe-area-inset-top,0px)));align-items:center;justify-content:center;padding:24px}
+.gate{display:none;position:relative;min-height:calc(100vh - var(--status-h));align-items:center;justify-content:center;padding:24px}
 body.locked .gate{display:flex}
 .gate form{width:100%;max-width:420px;text-align:center;border-top:3px solid var(--ink);border-bottom:1px solid var(--ink);padding:40px 0 36px}
 .gate h1{margin:0;font-weight:900;font-size:clamp(44px,10vw,64px);line-height:1;letter-spacing:-.02em}

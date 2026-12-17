@@ -17,12 +17,12 @@
    Safari 26 on iPhone draws the page, blurred, behind the clock and ignores safe-area insets in a tab,
    so the inset reads 0 there. It does colour that area from a real (not ::before) position:fixed element
    touching the top edge, at least 80% wide and more than 10px tall; .status-bar is that element.
-   With viewport-fit=cover (home-screen app) it also grows to the full status bar height. */
-.status-bar{display:none}
-@media(max-width:760px){
-  .status-bar{display:block;position:fixed;top:0;left:0;width:100%;height:max(12px,env(safe-area-inset-top,0px));background-color:var(--status-bar);z-index:1000;pointer-events:none}
-  body{padding-top:max(12px,env(safe-area-inset-top,0px))}
-}
+   With viewport-fit=cover (home-screen app, iPad, landscape) it grows to the full status bar height at any
+   width; on desktop the inset is 0, so it has no height there. */
+:root{--status-h:env(safe-area-inset-top,0px)}
+@media(max-width:760px){:root{--status-h:max(12px,env(safe-area-inset-top,0px))}}
+.status-bar{position:fixed;top:0;left:0;width:100%;height:var(--status-h);background-color:var(--status-bar);z-index:1000;pointer-events:none}
+body{padding-top:var(--status-h)}
 
 .theme-btn{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;margin:-10px -13px -10px 0;padding:0;background:none;border:0;cursor:pointer;color:var(--ink);font-family:'Libre Franklin',sans-serif;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.12em}
 .theme-btn:hover{color:var(--red)}
