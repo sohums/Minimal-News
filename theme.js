@@ -27,12 +27,19 @@
   // Safari 26 colours the area behind the iPhone clock from .status-bar's inline background
   // (it misses colour changes made only through CSS variables), and older browsers use theme-color.
   function tint(t) {
-    var c = t === 'dark' ? '#000000' : '#FFFFFF';
+    // same as --paper in theme.css, so the bar is the page's own background colour
+    var c = t === 'dark' ? '#171512' : '#F4F0E6';
     var m = document.querySelector('meta[name="theme-color"]');
     if (!m) { m = document.createElement('meta'); m.name = 'theme-color'; document.head.appendChild(m); }
     m.content = c;
     var bars = document.querySelectorAll('.status-bar');
     for (var i = 0; i < bars.length; i++) bars[i].style.backgroundColor = c;
+    // A strip under 11px tall can keep its old tint after a theme toggle; nudging theme-color
+    // for two frames makes Safari sample the colour again.
+    if (bars.length && window.requestAnimationFrame) requestAnimationFrame(function () {
+      m.content = c + 'fe';
+      requestAnimationFrame(function () { m.content = c; });
+    });
   }
   function apply(t) { root.setAttribute('data-theme', t); tint(t); sync(); }
   function set(t) { try { localStorage.setItem(KEY, t); } catch (e) {} apply(t); }
