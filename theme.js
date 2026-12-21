@@ -33,12 +33,18 @@
     if (!m) { m = document.createElement('meta'); m.name = 'theme-color'; document.head.appendChild(m); }
     m.content = c;
     var bars = document.querySelectorAll('.status-bar');
-    for (var i = 0; i < bars.length; i++) bars[i].style.backgroundColor = c;
-    // A strip under 11px tall can keep its old tint after a theme toggle; nudging theme-color
-    // for two frames makes Safari sample the colour again.
-    if (bars.length && window.requestAnimationFrame) requestAnimationFrame(function () {
-      m.content = c + 'fe';
-      requestAnimationFrame(function () { m.content = c; });
+    for (var i = 0; i < bars.length; i++) recolour(bars[i], c);
+  }
+  // Safari can hold on to a bar's old tint after a theme change, and lets go of it when the bar stops
+  // being rendered, so take the bar out for two frames and bring it back in the new colour.
+  function recolour(bar, c) {
+    var changed = bar.style.backgroundColor && bar.getAttribute('data-tint') !== c;
+    bar.style.backgroundColor = c;
+    bar.setAttribute('data-tint', c);
+    if (!changed || !window.requestAnimationFrame) return;
+    bar.style.display = 'none';
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () { bar.style.display = ''; });
     });
   }
   function apply(t) { root.setAttribute('data-theme', t); tint(t); sync(); }
