@@ -854,8 +854,6 @@ def main() -> int:
         chosen_by[key] = chosen
         outlets[key] = {"name": name, "items": [
             {k: c[k] for k in ("title", "link", "published", "lighter", "scores", "total", "reason")}
-            # HN headlines open the linked story itself, so the page needs its URL
-            | ({"story_url": c["story_url"]} if key == "hn" and c.get("story_url") else {})
             for c in chosen]}
 
     edition = {

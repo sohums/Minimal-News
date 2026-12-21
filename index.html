@@ -373,17 +373,12 @@ body.reading .reader{display:block}
     let ed;
     try { ed = await loadEdition(e.id); } catch { $('grid').innerHTML = '<p class="empty">This edition could not be loaded.</p>'; return; }
     if (editions[pos]?.id !== e.id) return; // user moved on (compare ids: a refetch makes new objects)
-    // Hacker News headlines go straight to the linked story (or the discussion for a text post),
-    // in a new tab. Older editions keep the story URL only in their article file.
-    const hn = ed.outlets?.hn?.items || [];
-    const hnArts = hn.some(h => !h.story_url) ? await loadArticles(e.id) : null;
-    if (editions[pos]?.id !== e.id) return;
-    const hnUrl = (h, i) => h.story_url || hnArts?.outlets?.hn?.[i]?.story_url || h.link;
+    // Hacker News headlines open the HN post (its discussion page) in a new tab
     $('grid').innerHTML = ORDER.map(([k, name]) => {
       const items = (ed.outlets?.[k]?.items) || [];
       const body = items.length
         ? items.map((h, i) => k === 'hn'
-          ? `<a href="${esc(hnUrl(h, i))}" target="_blank" rel="noopener">${esc(h.title)}</a>`
+          ? `<a href="${esc(h.link)}" target="_blank" rel="noopener">${esc(h.title)}</a>`
           : `<a href="#/read/${esc(e.id)}/${k}/${i}" target="_self">${esc(h.title)}</a>`).join('')
         : '<p class="empty">No headlines this edition.</p>';
       return `<article class="src"><h2 class="disp">${esc(ed.outlets?.[k]?.name || name)}</h2>${body}</article>`;
