@@ -41,7 +41,12 @@ jobs:
     outputs:
       saved: ${{ steps.save.outputs.saved }}
     steps:
+      # latest main (a queued run's own commit may have been replaced since), with
+      # full history, which save_edition.sh needs to replace the last bot commit
       - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -70,19 +75,7 @@ jobs:
       - name: Save edition
         id: save
         if: steps.due.outputs.due == 'true'
-        run: |
-          git config user.name "minimal-news-bot"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data
-          if git diff --cached --quiet; then echo "nothing new"; exit 0; fi
-          git commit -m "Edition $(date -u +%Y-%m-%dT%H:%MZ)"
-          if ! git pull --rebase; then
-            git rebase --abort
-            echo "another run already saved this edition; keeping theirs"
-            exit 0
-          fi
-          git push
-          echo "saved=true" >> "$GITHUB_OUTPUT"
+        run: scripts/save_edition.sh
 
   deploy:
     needs: build
